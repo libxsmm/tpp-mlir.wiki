@@ -2,8 +2,6 @@ If you find yourself constantly switching between different LLVM source trees to
 
 From their docs: "A git repository can support multiple working trees, allowing you to check out more than one branch at a time".
 
-The idea is that you can work on different branches at the same time.
-
 This has many advantages, as now you can:
 * have a separate source and build directory for each branch while sharing disk space and metadata
 * work in multiple source directories as effectively as you work on a single one (rebase, cherry-pick etc. just work)
@@ -12,7 +10,7 @@ This has many advantages, as now you can:
 * edit branches directly before a cherry-pick into another (and even run tests!)
 * have a different `compile_commands.json` file for each branch
 * help your editor not to go crazy re-indexing thousands of files when you change branches
-* keep a tracking branch clean (for example tpp-mlir), while working on other stuff
+* keep a tracking branch clean (for example `tpp-mlir`), while working on other stuff
 
 # Workspace
 
@@ -20,7 +18,7 @@ To create the workspace, you'll need a common directory for your repository and 
 
 ## Clone the repository
 
-Create the "workspace" (`llvm`) and clone your fork inside as `origin`, adding the main repo as `upstream`:
+Create the "workspace" and clone your fork inside as `origin`, adding the main repo as `upstream`:
 
 ```
 # Create the workspace
