@@ -37,6 +37,16 @@ git fetch --all
 
 This is where `main` is, too, you can't create a work-tree for `main`, which is a good thing, as you don't want to develop on the `main` branch anyway.
 
+If you use [Github's CLI](https://cli.github.com/manual/gh), you need to clone it differently:
+
+```
+gh repo clone llvm/llvm-project
+```
+
+This will already create both `upstream` and `origin` in the right order, but be careful, as it makes `main` track `upstream`, not `origin`, so make sure you don't accidentally push to `upstream` instead of `origin`.
+
+Work-tree makes it slightly easier, as you don't work on the same source directory (you should never work in the main repo source anyway), but you have to follow the pattern, or you'll mix branches and make a mess.
+
 ## Create work-trees
 
 For each separate tracking or feature branch, create a new work-tree. If the tracking branch doesn't exist in `origin`, create it.
