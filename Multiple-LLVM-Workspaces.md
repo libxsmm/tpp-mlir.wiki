@@ -101,7 +101,7 @@ workspace/
     └── ...
 ```
 
-## Work-cycle
+# Work-cycle
 
 With multiple branches and build directories, you can keep different editors open on different branches, build one branch while continue working on another, etc.
 
