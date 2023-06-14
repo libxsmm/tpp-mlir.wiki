@@ -10,6 +10,56 @@ In self-attention from "Attention is all you need":
 
 - key_dim = value_dim = De/heads = 64
 
+Starting point, Python code:
+
+```python
+import tensorflow as tf
+import keras_nlp
+from tensorflow.python.pywrap_mlir import import_graphdef
+from tensorflow import keras
+from tensorflow.keras import layers
+from tensorflow.python.compiler.mlir import mlir
+from tensorflow.python.framework.convert_to_constants import convert_variables_to_constants_v2
+
+class MultiHeadAttention(tf.Module):
+    def __init__(self):
+        super().__init__()
+        self.model = tf.keras.layers.MultiHeadAttention(num_heads=8, key_dim=64, use_bias=False)
+
+    @tf.function(jit_compile=True)
+    def forward(self, query, key, value):
+        return self.model(query, key, value, training=False)
+
+
+T = 32
+de = 512
+dv = 64
+
+query = tf.keras.Input(shape=[T, de], batch_size=64, dtype=tf.float32)
+value = query
+key = query
+
+model = MultiHeadAttention()
+concrete_func = model.forward.get_concrete_function(tf.TensorSpec(shape=query.shape, dtype=tf.float32),
+                                                    tf.TensorSpec(shape=value.shape, dtype=tf.float32),
+                                                    tf.TensorSpec(shape=key.shape, dtype=tf.float32))
+concrete_func = convert_variables_to_constants_v2(concrete_func)
+graph = concrete_func.graph.as_graph_def()
+
+mlir_tf = import_graphdef(
+        graph,
+        "tf-standard-pipeline",
+        False,
+        input_names=["query", "value", "key"],
+        input_data_types=["DT_FLOAT", "DT_FLOAT", "DT_FLOAT"],
+        input_data_shapes=["64,32,512", "64,32,512", "64,32,512"],
+        output_names=["Identity:0"]
+    )
+print(mlir_tf)
+```
+
+Python code in tf dialect:
+
 ```mlir
 %0 = "tf.Identity"(%cst_3) {_has_manual_control_dependencies = true, device = ""} : (tensor<8x64x512xf32>) -> tensor<8x64x512xf32>
 %1 = "tf.Identity"(%cst_1) {_has_manual_control_dependencies = true, device = ""} : (tensor<512x8x64xf32>) -> tensor<512x8x64xf32>
