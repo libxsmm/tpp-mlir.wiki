@@ -161,9 +161,9 @@ As above, regardless of an `empty` being defined, any generic that only reads on
   %4 = linalg.generic { indexing_maps = [#map], iterator_types = ["parallel", "parallel"] }
     ins(%2: tensor<32x32xf32>) {       // Note: %2 is the result of the matmul
     outs(%3: tensor<32x32xf32>) {      // Note: %3 is the empty that is never used (ie. used as "shape")
-      ^bb0(%a: f32):
-        %0 = arith.maxf %a, %c0 : f32  // Note: Reads from ins, does not write to outs (%a is an element of %3)
-        linalg.yield %0: f32
+      ^bb0(%a: f32, %b: f32):
+        %0 = arith.maxf %a, %c0 : f32  // Note: Reads from ins, does not write to outs (%a is an element of %2)
+        linalg.yield %0: f32           // Note: %3 is never read from/written to
   } -> tensor<32x32xf32>
 
   // DPS in-place
