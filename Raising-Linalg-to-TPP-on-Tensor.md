@@ -133,3 +133,54 @@ In non-DPS, both cases should be converted to:
 ```
 
 And bufferization can take case of the reuse.
+
+## Unary Operations
+
+There are two kinds of unary operations in TPP: compute and transform.
+
+### Compute Operations
+
+These are unary operations that execute some arithmetic, mathematical or machine learning functions on the single input, returning a single output. These operations need the types to be identical and can almost always be used in-place (depends on liveness etc).
+
+Examples:
+```mlir
+  %0 = tpp.square (%arg) : tensor<32x32xf32>
+  %1 = tpp.exp(%0) : tensor<32x32xf32>
+  %2 = tpp.relu(%1) : tensor<32x32xf32>
+```
+
+As above, regardless of an `empty` being defined, any generic that only reads one input, yields to the output without writing to `outs` and has the right operation inside the region should match directly to a TPP op.
+
+```mlir
+  %0 = tensor.empty() : tensor<32x32xf32>
+  %1 = linalg.fill ins(%const0 : f32) outs(%0 : tensor<32x32xf32>) -> tensor<32x32xf32>
+  %2 = linalg.matmul ins(%arg0, %arg1) outs(%1) -> tensor<32x32xf32>
+
+  // DPS out-of-place
+  %3 = tensor.empty() : tensor<32x32xf32>
+  %4 = linalg.generic { indexing_maps = [#map], iterator_types = ["parallel", "parallel"] }
+    ins(%2: tensor<32x32xf32>) {       // Note: %2 is the result of the matmul
+    outs(%3: tensor<32x32xf32>) {      // Note: %3 is the empty that is never used (ie. used as "shape")
+      ^bb0(%a: f32):
+        %0 = arith.maxf %a, %c0 : f32  // Note: Reads from ins, does not write to outs (%a is an element of %3)
+        linalg.yield %0: f32
+  } -> tensor<32x32xf32>
+
+  // DPS in-place
+  %5 = linalg.generic { indexing_maps = [#map], iterator_types = ["parallel", "parallel"] }
+    outs(%2: tensor<32x32xf32>) {      // Note: %2 is the result of the matmul
+      ^bb0(%a: f32):
+        %0 = arith.maxf %a, %c0 : f32  // Note: Reads from outs, not write to it (%a is an element of %2)
+        linalg.yield %0: f32
+  } -> tensor<32x32xf32>
+```
+
+Both `%4` and `%5` above should match to just:
+
+```mlir
+  %0 = tpp.zero : tensor<32x32xf32>
+  %1 = tpp.gemm (%arg0, %arg1, %0) : tensor<32x32xf32>
+  %2 = tpp.relu (%1) : tensor<32x32xf32>
+```
+
+Here, `tpp.relu` is being treated as `out-of-place` because by SSA rules, `%2` is a new **value**. But dufferization (just like register allocation) can see if `%1` is unused after `%2` is defined (liveness analysis) and reuse the same buffer at `memref` level.
