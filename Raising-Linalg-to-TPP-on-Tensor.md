@@ -1,10 +1,8 @@
-# Raising Linalg to TPP on Tensor
-
 This document aims to collect the patterns we're looking for when raising `linalg` generic operations to `TPP` operations on tensor.
 
 Because `TPP` on tensors does not use Destination-Passing-Style (DPS) and `linalg` does, we need to make sure the patterns we find are convertible without loss of information.
 
-## Basic Structure
+# Basic Structure
 
 The basic `linalg` generic structure is:
 ```mlir
@@ -26,7 +24,7 @@ The basic `linalg` generic structure is:
 
 If generics use the `outs` arguments, it's treated as "initialisation". Otherwise, it's just an indication of "shape".
 
-### Initialisation example
+## Initialisation example
 
 ```mlir
   %0 = linalg.generic {indexing_maps = [#map, #map1, #map2], iterator_types = ["parallel", "parallel", "reduction", "parallel", "parallel", "reduction"]} ins(%arg0, %arg1 : tensor<8x32x32x32xf32>, tensor<32x32x32x32xf32>) outs(%arg3 : tensor<8x32x32x32xf32>) {
@@ -44,7 +42,7 @@ This is equivalent to:
 
 The selection of in/out of line will depend on the liveness of `%arg3` after the operation. DPS at tensor level aims to hint the compiler of certain patterns, but it's not a requirement to reuse particular buffers, especially if the compiler can prove the variable using that buffer isn't dead yet.
 
-### Shape example
+## Shape example
 
 ```mlir
   %6 = linalg.generic {indexing_maps = [#map3, #map4, #map3], iterator_types = ["parallel", "parallel", "parallel", "parallel"]} ins(%4, %expanded2 : tensor<8x32x32x32xf32>, tensor<32x32xf32>) outs(%arg6 : tensor<8x32x32x32xf32>) {
@@ -61,11 +59,11 @@ This is equivalent to:
 
 Because the IR is in SSA form, the programming language above is responsible to track its own variables and make sure that its variables are used correctly. This is still just a bufferization issue and not a semantics issue. The only reasoning behind reusing existing buffers is about safety, correctness and performance, not program semantics.
 
-## DPS to non-DPS
+# DPS to non-DPS
 
 When using destination passing style, `linalg` creates `empty` tensors to define the shape or initialisation of the operations below.
 
-### Trivial Case
+## Trivial Case
 
 When the `empty` tensor is just an artefact of DPS.
 
@@ -87,7 +85,7 @@ It's easy to see that in non-DPS, this would simply be:
   %1 = tpp.gemm (%arg0, %arg1, %0) : tensor<32x32xf32>
 ```
 
-### Buffer reuse
+## Buffer reuse
 
 When two or more `linalg` ops create their own `empty` but the buffer can be reused. 
 
@@ -134,11 +132,11 @@ In non-DPS, both cases should be converted to:
 
 And bufferization can take case of the reuse.
 
-## Unary Operations
+# Unary Operations
 
 There are two kinds of unary operations in TPP: compute and transform.
 
-### Compute Operations
+## Compute Operations
 
 These are unary operations that execute some arithmetic, mathematical or machine learning functions on the single input, returning a single output. These operations need the types to be identical and can almost always be used in-place (depends on liveness etc).
 
@@ -185,7 +183,7 @@ Both `%4` and `%5` above should match to just:
 
 Here, `tpp.relu` is being treated as `out-of-place` because by SSA rules, `%2` is a new **value**. But bufferization (just like register allocation) can see if `%1` is unused after `%2` is defined (liveness analysis) and reuse the same buffer at `memref` level.
 
-### Transform Operations
+## Transform Operations
 
 Any operation that changes the shape of the tensor is a _transform_ operation. The three main flavours are: broadcast, reduce and transpose.
 
