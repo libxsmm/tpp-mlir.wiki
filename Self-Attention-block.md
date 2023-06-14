@@ -63,11 +63,11 @@ module {
     %cst_5 = arith.constant dense_resource<__elided__> : tensor<512x512xf32>
     %cst_6 = arith.constant dense<1.250000e-01> : tensor<64x5x8x64xf32>
     
-	// heads * key_dim = De, key_dim = value_dim
-	// V matrix: [B x T x De] [De x heads x value_dim] => [B x T x heads x value_dim]
-	// V matrix: [[B x T] x De] [De x [heads x value_dim]] = [[B x T] x [heads x value_dim]]
-	// V matrix: [B x T x heads x value_dim]
-	%collapsed = tensor.collapse_shape %arg2 [[0, 1], [2]] : tensor<64x5x512xf32> into tensor<320x512xf32>
+    // heads * key_dim = De, key_dim = value_dim
+    // V matrix: [B x T x De] [De x heads x value_dim] => [B x T x heads x value_dim]
+    // V matrix: [[B x T] x De] [De x [heads x value_dim]] = [[B x T] x [heads x value_dim]]
+    // V matrix: [B x T x heads x value_dim]
+    %collapsed = tensor.collapse_shape %arg2 [[0, 1], [2]] : tensor<64x5x512xf32> into tensor<320x512xf32>
     %0 = tensor.empty() : tensor<320x512xf32>
     %1 = linalg.fill ins(%cst_1 : f32) outs(%0 : tensor<320x512xf32>) -> tensor<320x512xf32>
     %2 = linalg.matmul ins(%collapsed, %cst_2 : tensor<320x512xf32>, tensor<512x512xf32>) outs(%1 : tensor<320x512xf32>) -> tensor<320x512xf32, NC->Ncnc>
