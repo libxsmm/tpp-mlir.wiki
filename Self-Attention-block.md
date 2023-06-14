@@ -1,3 +1,5 @@
+## Self attention layer 
+
 In self-attention from "Attention is all you need":
 
 - [B] Batch dimension = 64
