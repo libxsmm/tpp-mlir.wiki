@@ -1,0 +1,135 @@
+# Raising Linalg to TPP on Tensor
+
+This document aims to collect the patterns we're looking for when raising `linalg` generic operations to `TPP` operations on tensor.
+
+Because `TPP` on tensors does not use Destination-Passing-Style (DPS) and `linalg` does, we need to make sure the patterns we find are convertible without loss of information.
+
+## Basic Structure
+
+The basic `linalg` generic structure is:
+```mlir
+%out = linalg.generic
+            {
+              indexing_maps = [ #affine-maps ... ],
+              iterator_types = [ "parallel" || "reduction" ... ]
+            }
+            ins (%arg1, %arg2, ...) // Tensor types
+            outs (%shape || %init)  // Tensor types
+        {
+          ^bb0(%block_args ...):    // Scalar types
+            %0 = scalar_op1
+            %1 = scalar_op2
+            ...
+            linalg.yield %res       // Scalar type (into %out's element)
+        } -> // Tensor types
+```
+
+If generics use the `outs` arguments, it's treated as "initialisation". Otherwise, it's just an indication of "shape".
+
+### Initialisation example
+
+```mlir
+  %0 = linalg.generic {indexing_maps = [#map, #map1, #map2], iterator_types = ["parallel", "parallel", "reduction", "parallel", "parallel", "reduction"]} ins(%arg0, %arg1 : tensor<8x32x32x32xf32>, tensor<32x32x32x32xf32>) outs(%arg3 : tensor<8x32x32x32xf32>) {
+    ^bb0(%in: f32, %in_0: f32, %out: f32):
+      %mul = arith.mulf %in, %in_0 : f32
+      %add = arith.addf %out, %mul : f32  // Note: %out is an element of %arg3
+      linalg.yield %add : f32
+  } -> tensor<8x32x32x32xf32>
+```
+
+This is equivalent to:
+ * `%0 = linalg.matmul ins(%arg0, %arg1) outs(%arg3)`
+ * `D = A x B + C` (if out-of-line)
+ * `C = A x B + C` (if in-line)
+
+The selection of in/out of line will depend on the liveness of `%arg3` after the operation. DPS at tensor level aims to hint the compiler of certain patterns, but it's not a requirement to reuse particular buffers, especially if the compiler can prove the variable using that buffer isn't dead yet.
+
+### Shape example
+
+```mlir
+  %6 = linalg.generic {indexing_maps = [#map3, #map4, #map3], iterator_types = ["parallel", "parallel", "parallel", "parallel"]} ins(%4, %expanded2 : tensor<8x32x32x32xf32>, tensor<32x32xf32>) outs(%arg6 : tensor<8x32x32x32xf32>) {
+    ^bb0(%in: f32, %in_0: f32, %out: f32):
+      %add = arith.addf %in, %in_0 : f32 // Note: %out is not used here, so %arg6 is untouched
+      linalg.yield %add : f32
+  } -> tensor<8x32x32x32xf32>
+```
+
+This is equivalent to:
+ * `C = A + B` (if out-of-line)
+ * `A = A + B` (if in-line, reusing the first buffer)
+ * `B = A + B` (if in-line, reusing the second buffer)
+
+Because the IR is in SSA form, the programming language above is responsible to track its own variables and make sure that its variables are used correctly. This is still just a bufferization issue and not a semantics issue. The only reasoning behind reusing existing buffers is about safety, correctness and performance, not program semantics.
+
+## DPS to non-DPS
+
+When using destination passing style, `linalg` creates `empty` tensors to define the shape or initialisation of the operations below.
+
+### Trivial Case
+
+When the `empty` tensor is just an artefact of DPS.
+
+For example:
+```mlir
+  // This is an empty tensor to hint buffer reuse. It does not guarantee allocation. Reading %0 is undefined behaviour (uninitialised).
+  %0 = tensor.empty() : tensor<32x32xf32>
+  // Now this puts zeros into it, so now we need an allocation
+  %1 = linalg.fill ins(%const0 : f32) outs(%0 : tensor<32x32xf32>) -> tensor<32x32xf32>
+  // And this uses the zero tensor as initialisation for the matmul
+  %2 = linalg.matmul ins(%arg0, %arg1) outs(%1) -> tensor<32x32xf32>
+```
+
+It's easy to see that in non-DPS, this would simply be:
+```mlir
+  // This must create a new buffer
+  %0 = tpp.zero : tensor<32x32xf32>
+  // This reads and writes to that buffer
+  %1 = tpp.gemm (%arg0, %arg1, %0) : tensor<32x32xf32>
+```
+
+### Buffer reuse
+
+When two or more `linalg` ops create their own `empty` but the buffer can be reused. 
+
+For example:
+```mlir
+  // New tensor, for the zero: OK
+  %0 = tensor.empty() : tensor<32x32xf32>
+  %1 = linalg.fill ins(%const0 : f32) outs(%0 : tensor<32x32xf32>) -> tensor<32x32xf32>
+  %2 = linalg.matmul ins(%arg0, %arg1) outs(%1) -> tensor<32x32xf32>
+
+  // New tensor for the temporary result of the ADD below. Can be reused if %2 is dead.
+  %3 = tensor.empty() : tensor<32x32xf32>
+  %4 = linalg.generic {indexing_maps = [#map, #map, #map], iterator_types = ["parallel", "parallel"]} ins(%arg2, %2 : tensor<32x32xf32>, tensor<32x32xf32>) outs(%3 : tensor<32x32xf32>) {
+    ^bb0(%in: f32, %in_0: f32, %out: f32):
+      %add = arith.addf %in, %in_0 : f32
+      linalg.yield %add : f32
+  } -> tensor<32x32xf32>
+```
+
+The second `empty` above (`%3`) can be reused if the result of the `matmul` (`%2`) is not used after the `add`.
+
+```mlir
+  // New tensor, for the zero: OK
+  %0 = tensor.empty() : tensor<32x32xf32>
+  %1 = linalg.fill ins(%const0 : f32) outs(%0 : tensor<32x32xf32>) -> tensor<32x32xf32>
+  %2 = linalg.matmul ins(%arg0, %arg1) outs(%1) -> tensor<32x32xf32>
+
+  // Reusing the same buffer as matmul, note that outs == %2
+  %4 = linalg.generic {indexing_maps = [#map, #map, #map], iterator_types = ["parallel", "parallel"]} ins(%arg2, %2 : tensor<32x32xf32>, tensor<32x32xf32>) outs(%2 : tensor<32x32xf32>) {
+    ^bb0(%in: f32, %in_0: f32, %out: f32):
+      %add = arith.addf %in, %in_0 : f32
+      linalg.yield %add : f32
+  } -> tensor<32x32xf32>
+```
+
+In buffer semantics, this is the same as saying that `%0`, `%1`, `%2` and `%3` all "alias" with each other, which is valid _if-and-only-if_ the compiler can show that all of those variables are **dead** after the first use.
+
+In non-DPS, both cases should be converted to:
+```mlir
+  %0 = tpp.zero : tensor<32x32xf32>
+  %1 = tpp.gemm (%arg0, %arg1, %0) : tensor<32x32xf32>
+  %2 = tpp.add (%arg2, %1) : tensor<32x32xf32>
+```
+
+And bufferization can take case of the reuse.
