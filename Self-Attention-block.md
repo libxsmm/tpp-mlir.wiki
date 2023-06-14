@@ -307,3 +307,7 @@ module {
   }
 }
 ```
+
+Note:
+
+`linalg.matmul` and `linalg.batch_matmul` are emitted by IREE, see these patterns: https://github.com/openxla/iree/blob/11388b8f54620c1f960aa9eb7a8d573e3b6d1335/compiler/src/iree/compiler/InputConversion/StableHLO/StableHLOToLinalgDotProd.cpp#L274
