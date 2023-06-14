@@ -153,9 +153,9 @@ module {
     %cst_6 = arith.constant dense<1.250000e-01> : tensor<64x32x8x64xf32>
     
     // heads * key_dim = De, key_dim = value_dim
-	  // V matrix: [B x T x De] [De x heads x value_dim] => [B x T x heads x value_dim]
-	  // V matrix: [[B x T] x De] [De x [heads x value_dim]] = [[B x T] x [heads x value_dim]]
-	  // V matrix: [B x T x heads x value_dim]
+    // V matrix: [B x T x De] [De x heads x value_dim] => [B x T x heads x value_dim]
+    // V matrix: [[B x T] x De] [De x [heads x value_dim]] = [[B x T] x [heads x value_dim]]
+    // V matrix: [B x T x heads x value_dim]
     %collapsed = tensor.collapse_shape %arg2 [[0, 1], [2]] : tensor<64x32x512xf32> into tensor<2048x512xf32>
     %0 = tensor.empty() : tensor<2048x512xf32>
     %1 = linalg.fill ins(%cst_1 : f32) outs(%0 : tensor<2048x512xf32>) -> tensor<2048x512xf32>
@@ -163,8 +163,8 @@ module {
     %expanded = tensor.expand_shape %2 [[0, 1], [2, 3]] : tensor<2048x512xf32> into tensor<64x32x8x64xf32>
     
     // Q matrix: [B x T x De] [De x heads x key_dim] => [B x T x heads x key_dim] heads * key_dim = De
-	  // Q matrix: [[B x T] x De] [De x [heads x key_dim]] = [[B x T] x [heads x key_dim]]
-	  // Q matrix: [B x T x heads x key_dim]
+    // Q matrix: [[B x T] x De] [De x [heads x key_dim]] = [[B x T] x [heads x key_dim]]
+    // Q matrix: [B x T x heads x key_dim]
     %collapsed_7 = tensor.collapse_shape %arg0 [[0, 1], [2]] : tensor<64x32x512xf32> into tensor<2048x512xf32>
     %3 = tensor.empty() : tensor<2048x512xf32>
     %4 = linalg.fill ins(%cst_1 : f32) outs(%3 : tensor<2048x512xf32>) -> tensor<2048x512xf32>
@@ -180,8 +180,8 @@ module {
     } -> tensor<64x32x8x64xf32>
     
     // K matrix: [B x T x De] [De x heads x key_dim] => [B x T x heads x key_dim] heads * key_dim = De
-	  // K matrix: [[B x T] x De] [De x [heads x key_dim]] = [[B x T]x[heads x key_dim]]
-	  // K matrix: [B x T x heads x key_dim]
+    // K matrix: [[B x T] x De] [De x [heads x key_dim]] = [[B x T]x[heads x key_dim]]
+    // K matrix: [B x T x heads x key_dim]
     %collapsed_9 = tensor.collapse_shape %arg1 [[0, 1], [2]] : tensor<64x32x512xf32> into tensor<2048x512xf32>
     %8 = tensor.empty() : tensor<2048x512xf32>
     %9 = linalg.fill ins(%cst_1 : f32) outs(%8 : tensor<2048x512xf32>) -> tensor<2048x512xf32>
