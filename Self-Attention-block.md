@@ -1,9 +1,14 @@
 In self-attention from "Attention is all you need":
-[B] Batch dimension = 64
-[T] Sequence length = 32 (to be confirmed)
-[De] Embedding lenght (or dmodel) = 512
-[heads] = 8
-key_dim = value_dim = De/heads = 64
+
+- [B] Batch dimension = 64
+
+- [T] Sequence length = 32 (to be confirmed)
+
+- [De] Embedding lenght (or dmodel) = 512
+
+- [heads] = 8
+
+- key_dim = value_dim = De/heads = 64
 
 ```mlir
 %0 = "tf.Identity"(%cst_3) {_has_manual_control_dependencies = true, device = ""} : (tensor<8x64x512xf32>) -> tensor<8x64x512xf32>
