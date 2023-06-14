@@ -131,3 +131,134 @@ return %22 : tensor<64x32x512xf32>
 ```
 
 see full IR here: https://gist.github.com/chelini/358f4fabf2c7683184cce9a329513ca2
+Linalg IR printed using IREE:
+
+```mlir
+// -----// IR Dump After ConvertStableHloToIreeInputDialects (iree-stablehlo-to-iree-input) //----- //
+#map = affine_map<(d0, d1, d2, d3) -> (d0, d1, d2, d3)>
+#map1 = affine_map<(d0, d1, d2, d3) -> (d0, d2, d1, d3)>
+#map2 = affine_map<(d0, d1, d2, d3) -> (d0, d3, d1, d2)>
+#map3 = affine_map<(d0, d1, d2, d3) -> (d0, d1, d3, d2)>
+#map4 = affine_map<(d0, d1, d2, d3) -> (d0, d1, d2)>
+#map5 = affine_map<(d0, d1, d2, d3) -> (d0, d1, d2, 0)>
+module {
+  func.func @main(%arg0: tensor<64x32x512xf32>, %arg1: tensor<64x32x512xf32>, %arg2: tensor<64x32x512xf32>) -> tensor<64x32x512xf32> {
+    %cst = arith.constant -0.000000e+00 : f32
+    %cst_0 = arith.constant 0xFF800000 : f32
+    %cst_1 = arith.constant 0.000000e+00 : f32
+    %cst_2 = arith.constant dense_resource<__elided__> : tensor<512x512xf32>
+    %cst_3 = arith.constant dense_resource<__elided__> : tensor<512x512xf32>
+    %cst_4 = arith.constant dense_resource<__elided__> : tensor<512x512xf32>
+    %cst_5 = arith.constant dense_resource<__elided__> : tensor<512x512xf32>
+    %cst_6 = arith.constant dense<1.250000e-01> : tensor<64x32x8x64xf32>
+    %collapsed = tensor.collapse_shape %arg2 [[0, 1], [2]] : tensor<64x32x512xf32> into tensor<2048x512xf32>
+    %0 = tensor.empty() : tensor<2048x512xf32>
+    %1 = linalg.fill ins(%cst_1 : f32) outs(%0 : tensor<2048x512xf32>) -> tensor<2048x512xf32>
+    %2 = linalg.matmul ins(%collapsed, %cst_2 : tensor<2048x512xf32>, tensor<512x512xf32>) outs(%1 : tensor<2048x512xf32>) -> tensor<2048x512xf32>
+    %expanded = tensor.expand_shape %2 [[0, 1], [2, 3]] : tensor<2048x512xf32> into tensor<64x32x8x64xf32>
+    %collapsed_7 = tensor.collapse_shape %arg0 [[0, 1], [2]] : tensor<64x32x512xf32> into tensor<2048x512xf32>
+    %3 = tensor.empty() : tensor<2048x512xf32>
+    %4 = linalg.fill ins(%cst_1 : f32) outs(%3 : tensor<2048x512xf32>) -> tensor<2048x512xf32>
+    %5 = linalg.matmul ins(%collapsed_7, %cst_3 : tensor<2048x512xf32>, tensor<512x512xf32>) outs(%4 : tensor<2048x512xf32>) -> tensor<2048x512xf32>
+    %expanded_8 = tensor.expand_shape %5 [[0, 1], [2, 3]] : tensor<2048x512xf32> into tensor<64x32x8x64xf32>
+    %6 = tensor.empty() : tensor<64x32x8x64xf32>
+    %7 = linalg.generic {indexing_maps = [#map, #map, #map], iterator_types = ["parallel", "parallel", "parallel", "parallel"]} ins(%expanded_8, %cst_6 : tensor<64x32x8x64xf32>, tensor<64x32x8x64xf32>) outs(%6 : tensor<64x32x8x64xf32>) {
+    ^bb0(%in: f32, %in_21: f32, %out: f32):
+      %46 = arith.mulf %in, %in_21 : f32
+      linalg.yield %46 : f32
+    } -> tensor<64x32x8x64xf32>
+    %collapsed_9 = tensor.collapse_shape %arg1 [[0, 1], [2]] : tensor<64x32x512xf32> into tensor<2048x512xf32>
+    %8 = tensor.empty() : tensor<2048x512xf32>
+    %9 = linalg.fill ins(%cst_1 : f32) outs(%8 : tensor<2048x512xf32>) -> tensor<2048x512xf32>
+    %10 = linalg.matmul ins(%collapsed_9, %cst_4 : tensor<2048x512xf32>, tensor<512x512xf32>) outs(%9 : tensor<2048x512xf32>) -> tensor<2048x512xf32>
+    %expanded_10 = tensor.expand_shape %10 [[0, 1], [2, 3]] : tensor<2048x512xf32> into tensor<64x32x8x64xf32>
+    %11 = tensor.empty() : tensor<64x8x32x64xf32>
+    %12 = linalg.generic {indexing_maps = [#map1, #map], iterator_types = ["parallel", "parallel", "parallel", "parallel"]} ins(%expanded_10 : tensor<64x32x8x64xf32>) outs(%11 : tensor<64x8x32x64xf32>) {
+    ^bb0(%in: f32, %out: f32):
+      linalg.yield %in : f32
+    } -> tensor<64x8x32x64xf32>
+    %13 = tensor.empty() : tensor<64x8x64x32xf32>
+    %14 = linalg.generic {indexing_maps = [#map2, #map], iterator_types = ["parallel", "parallel", "parallel", "parallel"]} ins(%7 : tensor<64x32x8x64xf32>) outs(%13 : tensor<64x8x64x32xf32>) {
+    ^bb0(%in: f32, %out: f32):
+      linalg.yield %in : f32
+    } -> tensor<64x8x64x32xf32>
+    %collapsed_11 = tensor.collapse_shape %12 [[0, 1], [2], [3]] : tensor<64x8x32x64xf32> into tensor<512x32x64xf32>
+    %collapsed_12 = tensor.collapse_shape %14 [[0, 1], [2], [3]] : tensor<64x8x64x32xf32> into tensor<512x64x32xf32>
+    %15 = tensor.empty() : tensor<512x32x32xf32>
+    %16 = linalg.fill ins(%cst_1 : f32) outs(%15 : tensor<512x32x32xf32>) -> tensor<512x32x32xf32>
+    %17 = linalg.batch_matmul ins(%collapsed_11, %collapsed_12 : tensor<512x32x64xf32>, tensor<512x64x32xf32>) outs(%16 : tensor<512x32x32xf32>) -> tensor<512x32x32xf32>
+    %expanded_13 = tensor.expand_shape %17 [[0, 1], [2], [3]] : tensor<512x32x32xf32> into tensor<64x8x32x32xf32>
+    %18 = tensor.empty() : tensor<64x8x32x32xf32>
+    %19 = linalg.generic {indexing_maps = [#map3, #map], iterator_types = ["parallel", "parallel", "parallel", "parallel"]} ins(%expanded_13 : tensor<64x8x32x32xf32>) outs(%18 : tensor<64x8x32x32xf32>) {
+    ^bb0(%in: f32, %out: f32):
+      linalg.yield %in : f32
+    } -> tensor<64x8x32x32xf32>
+    %20 = tensor.empty() : tensor<64x8x32xf32>
+    %21 = linalg.fill ins(%cst_0 : f32) outs(%20 : tensor<64x8x32xf32>) -> tensor<64x8x32xf32>
+    %22 = linalg.generic {indexing_maps = [#map, #map4], iterator_types = ["parallel", "parallel", "parallel", "reduction"]} ins(%19 : tensor<64x8x32x32xf32>) outs(%21 : tensor<64x8x32xf32>) {
+    ^bb0(%in: f32, %out: f32):
+      %46 = arith.maxf %out, %in : f32
+      linalg.yield %46 : f32
+    } -> tensor<64x8x32xf32>
+    %expanded_14 = tensor.expand_shape %22 [[0], [1], [2, 3]] : tensor<64x8x32xf32> into tensor<64x8x32x1xf32>
+    %23 = tensor.empty() : tensor<64x8x32x32xf32>
+    %24 = linalg.generic {indexing_maps = [#map5, #map], iterator_types = ["parallel", "parallel", "parallel", "parallel"]} ins(%expanded_14 : tensor<64x8x32x1xf32>) outs(%23 : tensor<64x8x32x32xf32>) {
+    ^bb0(%in: f32, %out: f32):
+      linalg.yield %in : f32
+    } -> tensor<64x8x32x32xf32>
+    %25 = tensor.empty() : tensor<64x8x32x32xf32>
+    %26 = linalg.generic {indexing_maps = [#map, #map, #map], iterator_types = ["parallel", "parallel", "parallel", "parallel"]} ins(%19, %24 : tensor<64x8x32x32xf32>, tensor<64x8x32x32xf32>) outs(%25 : tensor<64x8x32x32xf32>) {
+    ^bb0(%in: f32, %in_21: f32, %out: f32):
+      %46 = arith.subf %in, %in_21 : f32
+      linalg.yield %46 : f32
+    } -> tensor<64x8x32x32xf32>
+    %27 = tensor.empty() : tensor<64x8x32x32xf32>
+    %28 = linalg.generic {indexing_maps = [#map, #map], iterator_types = ["parallel", "parallel", "parallel", "parallel"]} ins(%26 : tensor<64x8x32x32xf32>) outs(%27 : tensor<64x8x32x32xf32>) {
+    ^bb0(%in: f32, %out: f32):
+      %46 = math.exp %in : f32
+      linalg.yield %46 : f32
+    } -> tensor<64x8x32x32xf32>
+    %29 = tensor.empty() : tensor<64x8x32xf32>
+    %30 = linalg.fill ins(%cst : f32) outs(%29 : tensor<64x8x32xf32>) -> tensor<64x8x32xf32>
+    %31 = linalg.generic {indexing_maps = [#map, #map4], iterator_types = ["parallel", "parallel", "parallel", "reduction"]} ins(%28 : tensor<64x8x32x32xf32>) outs(%30 : tensor<64x8x32xf32>) {
+    ^bb0(%in: f32, %out: f32):
+      %46 = arith.addf %out, %in : f32
+      linalg.yield %46 : f32
+    } -> tensor<64x8x32xf32>
+    %expanded_15 = tensor.expand_shape %31 [[0], [1], [2, 3]] : tensor<64x8x32xf32> into tensor<64x8x32x1xf32>
+    %32 = tensor.empty() : tensor<64x8x32x32xf32>
+    %33 = linalg.generic {indexing_maps = [#map5, #map], iterator_types = ["parallel", "parallel", "parallel", "parallel"]} ins(%expanded_15 : tensor<64x8x32x1xf32>) outs(%32 : tensor<64x8x32x32xf32>) {
+    ^bb0(%in: f32, %out: f32):
+      linalg.yield %in : f32
+    } -> tensor<64x8x32x32xf32>
+    %34 = tensor.empty() : tensor<64x8x32x32xf32>
+    %35 = linalg.generic {indexing_maps = [#map, #map, #map], iterator_types = ["parallel", "parallel", "parallel", "parallel"]} ins(%28, %33 : tensor<64x8x32x32xf32>, tensor<64x8x32x32xf32>) outs(%34 : tensor<64x8x32x32xf32>) {
+    ^bb0(%in: f32, %in_21: f32, %out: f32):
+      %46 = arith.divf %in, %in_21 : f32
+      linalg.yield %46 : f32
+    } -> tensor<64x8x32x32xf32>
+    %36 = tensor.empty() : tensor<64x8x32x64xf32>
+    %37 = linalg.generic {indexing_maps = [#map1, #map], iterator_types = ["parallel", "parallel", "parallel", "parallel"]} ins(%expanded : tensor<64x32x8x64xf32>) outs(%36 : tensor<64x8x32x64xf32>) {
+    ^bb0(%in: f32, %out: f32):
+      linalg.yield %in : f32
+    } -> tensor<64x8x32x64xf32>
+    %collapsed_16 = tensor.collapse_shape %35 [[0, 1], [2], [3]] : tensor<64x8x32x32xf32> into tensor<512x32x32xf32>
+    %collapsed_17 = tensor.collapse_shape %37 [[0, 1], [2], [3]] : tensor<64x8x32x64xf32> into tensor<512x32x64xf32>
+    %38 = tensor.empty() : tensor<512x32x64xf32>
+    %39 = linalg.fill ins(%cst_1 : f32) outs(%38 : tensor<512x32x64xf32>) -> tensor<512x32x64xf32>
+    %40 = linalg.batch_matmul ins(%collapsed_16, %collapsed_17 : tensor<512x32x32xf32>, tensor<512x32x64xf32>) outs(%39 : tensor<512x32x64xf32>) -> tensor<512x32x64xf32>
+    %expanded_18 = tensor.expand_shape %40 [[0, 1], [2], [3]] : tensor<512x32x64xf32> into tensor<64x8x32x64xf32>
+    %41 = tensor.empty() : tensor<64x32x8x64xf32>
+    %42 = linalg.generic {indexing_maps = [#map1, #map], iterator_types = ["parallel", "parallel", "parallel", "parallel"]} ins(%expanded_18 : tensor<64x8x32x64xf32>) outs(%41 : tensor<64x32x8x64xf32>) {
+    ^bb0(%in: f32, %out: f32):
+      linalg.yield %in : f32
+    } -> tensor<64x32x8x64xf32>
+    %collapsed_19 = tensor.collapse_shape %42 [[0, 1], [2, 3]] : tensor<64x32x8x64xf32> into tensor<2048x512xf32>
+    %43 = tensor.empty() : tensor<2048x512xf32>
+    %44 = linalg.fill ins(%cst_1 : f32) outs(%43 : tensor<2048x512xf32>) -> tensor<2048x512xf32>
+    %45 = linalg.matmul ins(%collapsed_19, %cst_5 : tensor<2048x512xf32>, tensor<512x512xf32>) outs(%44 : tensor<2048x512xf32>) -> tensor<2048x512xf32>
+    %expanded_20 = tensor.expand_shape %45 [[0, 1], [2]] : tensor<2048x512xf32> into tensor<64x32x512xf32>
+    return %expanded_20 : tensor<64x32x512xf32>
+  }
+}
+```
