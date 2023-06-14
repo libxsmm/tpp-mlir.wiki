@@ -183,7 +183,7 @@ Both `%4` and `%5` above should match to just:
   %2 = tpp.relu (%1) : tensor<32x32xf32>
 ```
 
-Here, `tpp.relu` is being treated as `out-of-place` because by SSA rules, `%2` is a new **value**. But dufferization (just like register allocation) can see if `%1` is unused after `%2` is defined (liveness analysis) and reuse the same buffer at `memref` level.
+Here, `tpp.relu` is being treated as `out-of-place` because by SSA rules, `%2` is a new **value**. But bufferization (just like register allocation) can see if `%1` is unused after `%2` is defined (liveness analysis) and reuse the same buffer at `memref` level.
 
 ### Transform Operations
 
