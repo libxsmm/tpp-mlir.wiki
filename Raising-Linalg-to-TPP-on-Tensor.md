@@ -187,14 +187,15 @@ Here, `tpp.relu` is being treated as `out-of-place` because by SSA rules, `%2` i
 
 Any operation that changes the shape of the tensor is a _transform_ operation. The three main flavours are: broadcast, reduce and transpose.
 
-Broadcast operations (`tpp.broadcast`) can mean two things:
+These operations can mean two things:
 1. An out-of-place operation from a smaller buffer / scalar into a larger buffer.
-2. An _annotation_ to an operand of another `TPP` operation that supports "broadcastable reads" (ex. BRGEMMs).
+2. An _annotation_ to an operand of another `TPP` operation that supports "broadcastable/transposed reads" / "reducible/transposed writes".
 
-In the first case, there is always a new buffer being created because they have different sizes. In the second case, there is no need to create a new buffer because the following operation will read as a smaller buffer.
+In the first case, there is always a new buffer being created because they have different sizes. In the second case, there is no need to create a new buffer because the following operation will read from / write to smaller/different buffers.
 
 The latter optimisation is only valid if the broadcasted value is only ever used by operations that can perform that read. If at least one does not, we have to materialise the tensor.
 
+Broadcast example:
 ```mlir
   // Map "oneD" repeats the same row over all columns
   #oneD = affine_map<(d0, d1) -> (d1)>
@@ -228,27 +229,73 @@ As annotation to a BRGEMM, the broadcast can be "fused" into following operation
 ```mlir
   // GEMM buffer
   %0 = tpp.zero : tensor<32x32xf32>
-  // Broadcasted bias
-  %bias = tpp.broadcast (%arg2 : tensor<32xf32>) : tensor<32x32xf32>
   // GEMM
   %1 = tpp.brgemm (%arg0, %arg1, %0) : tensor<32x32xf32>
+  // Broadcasted bias
+  %bias = tpp.broadcast (%arg2 : tensor<32xf32>) : tensor<32x32xf32>
   // Bias Add
   %2 = tpp.add (%bias, %1) : tensor<32x32xf32>
   // ReLU
   %3 = tpp.relu (%2) : tensor<32x32xf32>
 ```
 
-A naive lowering would create a new buffer for `%bias` and call the BRGEMM without the broadcast flag:
+When lowering to BRGEMM, because the accumulation matrix (`%0`) was zero, we can move the bias into the accumulation (`D = 0 && D += A x B + C` -> `C += A x B`), and broadcast the bias before the GEMM (avoids an `add` and a `zero`).
 
 ```mlir
   // New buffer
   %bias = tpp.broadcast (%arg2 : tensor<32xf32>) : tensor<32x32xf32>
   // Yet another buffer?
-  %0 = fused_brgemm(%arg0, %arg1, %bias, ...) [ binary=add, unary=relu]
+  %0 = fused_brgemm(%arg0, %arg1, %bias, ...) [ unary=relu ] : tensor<32x32xf32>
 ```
 
-This can be optimised in two ways:
-* Making the new bias tensor as the initialisation of the GEMM, so that `%0` reuses the same buffer as `%bias`.
-* Lower the `fused_brgemm` to an XSMM call that passes the `broadcast` flag on the binary argument.
+Here, the broadcast allocates a new tensor and the result of the BRGEMM (`%0`) can reuse the same buffer from the broadcast (`%bias`), avoiding one allocation. It would convert to something equivalent to:
 
-Reduction and transpose operations behave in the same way. Either lowering to a reduction operation or as a flag to an operation that supports reducing the output as an optimisation.
+```mlir
+  // Invalid IR, xsmm doesn't operate a tensor, but you get the idea
+  %0 = xsmm.unary identity(%arg2) [ (broadcast_col0) ] : tensor<32x32xf32>
+  %1 = xsmm.fused_brgemm(%arg0, %arg1, %0, ...) [ unary=relu ] : tensor<32x32xf32>
+```
+
+However, if the accumulating matrix isn't zero to begin with, we can't just move the bias up and we need to add it at the end.
+
+```mlir
+  // Previous op, not zero -- This is the ONLY difference!
+  %0 = tpp.something (...) : tensor<32x32xf32>
+
+  // GEMM
+  %1 = tpp.brgemm (%arg0, %arg1, %0) : tensor<32x32xf32>
+  // Broadcasted bias
+  %bias = tpp.broadcast (%arg2 : tensor<32xf32>) : tensor<32x32xf32>
+  // Bias Add
+  %2 = tpp.add (%bias, %1) : tensor<32x32xf32>
+  // ReLU
+  %3 = tpp.relu (%2) : tensor<32x32xf32>
+```
+
+Now, this does not map to zero initializer, so we need to fuse the add too, but we still need the broadcast:
+
+```mlir
+  // Doesn't need to materialize, because the fused_brgemm has the "broadcast" flag on this operator
+  %bias = tpp.broadcast (%arg2 : tensor<32xf32>) : tensor<32x32xf32>
+  // Our first buffer allocation is here
+  %0 = fused_brgemm(%arg0, %arg1, %bias, ...) [ binary=add, unary=relu ] : tensor<32x32xf32>
+```
+
+Here, `%bias` does not allocate anything. When lowering `fused_brgemm` to the `xsmm` dialect, the conversion function will check if the producer of `%bias` is a `tpp.broadcast`, and if it is, it will convert to something equivalent to:
+
+```mlir
+  // Invalid IR, xsmm doesn't operate a tensor, but you get the idea
+  %0 = xsmm.fused_brgemm(%arg0, %arg1, %arg2, ...) [ binary=add (broadcast_col0), unary=relu ] : tensor<32x32xf32>
+```
+
+Reduction and transpose operations behave in the same way.
+
+The reasons we don't have a flag at `tpp` level in the first place are:
+* Flags belong to operations, not operands.
+* Operand flags can create a combinatorial of operation level flags:
+  * trans_arg0, trans_arg1, ...
+  * vnni_arg0, vnni_arg1, ...
+  * bcast_arg0, bcast_arg1, ...
+* We still need the materializeable operations (`broadcast`, `reduce`, `transpose`) anyway.
+
+At `xsmm` level, the operations are just function calls, which need support all possible flags from libxsmm, so we need to carry them anyway, so we convert `tpp` operations as either `xsmm` calls or flags into other calls.
