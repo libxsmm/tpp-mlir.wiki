@@ -99,3 +99,33 @@ return %13 : tensor<64x32x512xf32>
 ```
 
 full code with weights: https://gist.github.com/chelini/6e5aabc3b4dd5bac4a0c66bb96b4be2e
+
+Previous code converted to StableHlo using `tf-opt -tf-lower-to-mlprogram-and-hlo`
+
+```mlir
+%7 = stablehlo.einsum %arg2, %3, config = "abc,cde->abde" : (tensor<64x32x512xf32>, tensor<512x8x64xf32>) -> tensor<64x32x8x64xf32>
+%8 = stablehlo.einsum %arg0, %4, config = "abc,cde->abde" : (tensor<64x32x512xf32>, tensor<512x8x64xf32>) -> tensor<64x32x8x64xf32>
+%9 = stablehlo.multiply %8, %0 : tensor<64x32x8x64xf32>
+%10 = stablehlo.einsum %arg1, %5, config = "abc,cde->abde" : (tensor<64x32x512xf32>, tensor<512x8x64xf32>) -> tensor<64x32x8x64xf32>
+%11 = stablehlo.einsum %10, %9, config = "aecd,abcd->acbe" : (tensor<64x32x8x64xf32>, tensor<64x32x8x64xf32>) -> tensor<64x8x32x32xf32>
+%12 = stablehlo.reduce(%11 init: %2) across dimensions = [3] : (tensor<64x8x32x32xf32>, tensor<f32>) -> tensor<64x8x32xf32>
+    reducer(%arg3: tensor<f32>, %arg4: tensor<f32>)  {
+    %23 = stablehlo.maximum %arg3, %arg4 : tensor<f32>
+    stablehlo.return %23 : tensor<f32>
+}
+%13 = stablehlo.reshape %12 : (tensor<64x8x32xf32>) -> tensor<64x8x32x1xf32>
+%14 = stablehlo.broadcast_in_dim %13, dims = [0, 1, 2, 3] : (tensor<64x8x32x1xf32>) -> tensor<64x8x32x32xf32>
+%15 = stablehlo.subtract %11, %14 : tensor<64x8x32x32xf32>
+%16 = stablehlo.exponential %15 : tensor<64x8x32x32xf32>
+%17 = stablehlo.reduce(%16 init: %1) across dimensions = [3] : (tensor<64x8x32x32xf32>, tensor<f32>) -> tensor<64x8x32xf32>
+     reducer(%arg3: tensor<f32>, %arg4: tensor<f32>)  {
+      %23 = stablehlo.add %arg3, %arg4 : tensor<f32>
+      stablehlo.return %23 : tensor<f32>
+}
+%18 = stablehlo.reshape %17 : (tensor<64x8x32xf32>) -> tensor<64x8x32x1xf32>
+%19 = stablehlo.broadcast_in_dim %18, dims = [0, 1, 2, 3] : (tensor<64x8x32x1xf32>) -> tensor<64x8x32x32xf32>
+%20 = stablehlo.divide %16, %19 : tensor<64x8x32x32xf32>
+%21 = stablehlo.einsum %20, %7, config = "acbe,aecd->abcd" : (tensor<64x8x32x32xf32>, tensor<64x32x8x64xf32>) -> tensor<64x32x8x64xf32>
+%22 = stablehlo.einsum %21, %6, config = "abcd,cde->abe" : (tensor<64x32x8x64xf32>, tensor<8x64x512xf32>) -> tensor<64x32x512xf32>
+return %22 : tensor<64x32x512xf32>
+```
