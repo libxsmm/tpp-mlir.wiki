@@ -311,3 +311,18 @@ module {
 Note:
 
 `linalg.matmul` and `linalg.batch_matmul` are emitted by IREE, see these patterns: https://github.com/openxla/iree/blob/11388b8f54620c1f960aa9eb7a8d573e3b6d1335/compiler/src/iree/compiler/InputConversion/StableHLO/StableHLOToLinalgDotProd.cpp#L274
+
+## Packing 
+
+Assuming we pack each `linalg.matmul` using a blocking factors of 32. The code after packing is shown below:
+
+```mlir
+// unpack operation right after the first packed matmul
+%unpack = tensor.unpack %5 inner_dims_pos = [0, 1] inner_tiles = [32, 32] into %0 : tensor<8x16x32x32xf32> -> tensor<256x512xf32>
+// expand shape in the original layout
+%expanded = tensor.expand_shape %unpack [[0, 1], [2, 3]] : tensor<256x512xf32> into tensor<64x4x8x64xf32>
+```
+
+It is unclear how to propagate through the `tensor.unpack`. A possible solution is to try to sink the `expand_shape`. Is
+this the right abstraction for running the packing propagation? The `expand_shape` are a consequence on how IREE rewrites 
+the IR, perhaps we should avoid applying this patterns in the first place?
