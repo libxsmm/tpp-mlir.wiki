@@ -17,18 +17,18 @@ In self-attention from "Attention is all you need":
 %3 = "tf.Identity"(%cst) {_has_manual_control_dependencies = true, device = ""} : (tensor<512x8x64xf32>) -> tensor<512x8x64xf32>
 
 // projection Wv
-// V matrix: [B x T x De] [De x heads x key_dim] => [B x T x heads x value_dim]
+V matrix: [B x T x De] [De x heads x key_dim] => [B x T x heads x value_dim]
 %4 = "tf.Einsum"(%arg2, %3) {device = "", equation = "abc,cde->abde"} : (tensor<64x32x512xf32>, tensor<512x8x64xf32>) -> tensor<64x32x8x64xf32>
 
 // projection Wq
-// Q matrix: [B x T x De] [De x heads x key_dim] => [B x T x heads x key_dim]
+Q matrix: [B x T x De] [De x heads x key_dim] => [B x T x heads x key_dim]
 %5 = "tf.Einsum"(%arg0, %2) {device = "", equation = "abc,cde->abde"} : (tensor<64x32x512xf32>, tensor<512x8x64xf32>) -> tensor<64x32x8x64xf32>
 
 // Scaling factor on Q: https://github.com/keras-team/keras/blob/v2.12.0/keras/layers/attention/multi_head_attention.py#L523
 %6 = "tf.Mul"(%5, %cst_2) {device = ""} : (tensor<64x32x8x64xf32>, tensor<f32>) -> tensor<64x32x8x64xf32>
 
 // projection Wk
-// K matrix: [B x T x De] [De x heads x key_dim] => [B x T x heads x key_dim]
+K matrix: [B x T x De] [De x heads x key_dim] => [B x T x heads x key_dim]
 %7 = "tf.Einsum"(%arg1, %1) {device = "", equation = "abc,cde->abde"} : (tensor<64x32x512xf32>, tensor<512x8x64xf32>) -> tensor<64x32x8x64xf32>
 
 // Dot product between query and key
