@@ -38,9 +38,9 @@ If generics use the `outs` arguments, it's treated as "initialisation". Otherwis
 ```
 
 This is equivalent to:
- * `%0 = linalg.matmul ins(%arg0, %arg1) outs(%arg3)`
- * `D = A x B + C` (if out-of-line)
- * `C = A x B + C` (if in-line)
+* `%0 = linalg.matmul ins(%arg0, %arg1) outs(%arg3)`
+* `D = A x B + C` (if out-of-line)
+* `C = A x B + C` (if in-line)
 
 The selection of in/out of line will depend on the liveness of `%arg3` after the operation. DPS at tensor level aims to hint the compiler of certain patterns, but it's not a requirement to reuse particular buffers, especially if the compiler can prove the variable using that buffer isn't dead yet.
 
@@ -55,9 +55,9 @@ The selection of in/out of line will depend on the liveness of `%arg3` after the
 ```
 
 This is equivalent to:
- * `C = A + B` (if out-of-line)
- * `A = A + B` (if in-line, reusing the first buffer)
- * `B = A + B` (if in-line, reusing the second buffer)
+* `C = A + B` (if out-of-line)
+* `A = A + B` (if in-line, reusing the first buffer)
+* `B = A + B` (if in-line, reusing the second buffer)
 
 Because the IR is in SSA form, the programming language above is responsible to track its own variables and make sure that its variables are used correctly. This is still just a bufferization issue and not a semantics issue. The only reasoning behind reusing existing buffers is about safety, correctness and performance, not program semantics.
 
@@ -184,3 +184,73 @@ Both `%4` and `%5` above should match to just:
 ```
 
 Here, `tpp.relu` is being treated as `out-of-place` because by SSA rules, `%2` is a new **value**. But dufferization (just like register allocation) can see if `%1` is unused after `%2` is defined (liveness analysis) and reuse the same buffer at `memref` level.
+
+### Transform Operations
+
+Any operation that changes the shape of the tensor is a _transform_ operation. The three main flavours are: broadcast, reduce and transpose.
+
+Broadcast operations (`tpp.broadcast`) can mean two things:
+1. An out-of-place operation from a smaller buffer / scalar into a larger buffer.
+2. An _annotation_ to an operand of another `TPP` operation that supports "broadcastable reads" (ex. BRGEMMs).
+
+In the first case, there is always a new buffer being created because they have different sizes. In the second case, there is no need to create a new buffer because the following operation will read as a smaller buffer.
+
+The latter optimisation is only valid if the broadcasted value is only ever used by operations that can perform that read. If at least one does not, we have to materialise the tensor.
+
+```mlir
+  // Map "oneD" repeats the same row over all columns
+  #oneD = affine_map<(d0, d1) -> (d1)>
+  #twoD = affine_map<(d0, d1) -> (d0, d1)>
+
+  %0 = tensor.empty() : tensor<32x32xf32>
+  // Takes 1D tensor and "splats" into a 2D tensor
+  %1 = linalg.generic {indexing_maps=[#oneD, #twoD],
+                       iterator_types = ["parallel", "parallel"]}
+    ins(%input_tensor : tensor<32xf32> ) outs(%0 : tensor<32x32xf32>) {
+      ^bb0(%in: f32, %out: f32):
+        linalg.yield %in : f32      // Note: does not explicitly writes to outs but shape is different
+  } -> tensor<32x32xf32>
+```
+
+```mlir
+  %0 = tensor.empty() : tensor<32x32xf32>
+  // Same logic, named op
+  %1 = linalg.broadcast ins(%input_tensor : tensor<32xf32>)
+                        outs(%0: tensor<32x32xf32>)
+                        dimensions = [0, 1]
+```
+
+They're both equivalent to:
+
+```mlir
+  %0 = tpp.broadcast(%input_tensor : tensor<32xf32>) : tensor<32x32xf32>
+```
+
+As annotation to a BRGEMM, the broadcast can be "fused" into following operation by annotating the operand that is broadcasted:
+```mlir
+  // GEMM buffer
+  %0 = tpp.zero : tensor<32x32xf32>
+  // Broadcasted bias
+  %bias = tpp.broadcast (%arg2 : tensor<32xf32>) : tensor<32x32xf32>
+  // GEMM
+  %1 = tpp.brgemm (%arg0, %arg1, %0) : tensor<32x32xf32>
+  // Bias Add
+  %2 = tpp.add (%bias, %1) : tensor<32x32xf32>
+  // ReLU
+  %3 = tpp.relu (%2) : tensor<32x32xf32>
+```
+
+A naive lowering would create a new buffer for `%bias` and call the BRGEMM without the broadcast flag:
+
+```mlir
+  // New buffer
+  %bias = tpp.broadcast (%arg2 : tensor<32xf32>) : tensor<32x32xf32>
+  // Yet another buffer?
+  %0 = fused_brgemm(%arg0, %arg1, %bias, ...) [ binary=add, unary=relu]
+```
+
+This can be optimised in two ways:
+* Making the new bias tensor as the initialisation of the GEMM, so that `%0` reuses the same buffer as `%bias`.
+* Lower the `fused_brgemm` to an XSMM call that passes the `broadcast` flag on the binary argument.
+
+Reduction and transpose operations behave in the same way. Either lowering to a reduction operation or as a flag to an operation that supports reducing the output as an optimisation.
