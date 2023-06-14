@@ -97,3 +97,5 @@ K matrix: [B x T x De] [De x heads x key_dim] => [B x T x heads x key_dim]
 %13 = "tf.Identity"(%12) {device = ""} : (tensor<64x32x512xf32>) -> tensor<64x32x512xf32>
 return %13 : tensor<64x32x512xf32>
 ```
+
+full code with weights: https://gist.github.com/chelini/6e5aabc3b4dd5bac4a0c66bb96b4be2e
