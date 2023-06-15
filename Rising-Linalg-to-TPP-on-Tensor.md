@@ -367,3 +367,33 @@ If the broadcast map was applied to the first argument (`%arg0`), this would be:
   // Note: both operands and the return value are 2D
   %1 = tpp.add(%0, %arg1 : tensor<32x32xf32>, tensor<32x32xf32>) : tensor<32x32xf32>
 ```
+
+Reductions are similar, but the affine map that is different is in the output.
+
+Also note that there are multiple types of broadcasting/reduction:
+* Scalar <-> ND
+* 2 x 1D (row, column) <-> ND
+* 3 x 2D (xy, yz, zx) <-> ND
+* etc.
+
+All of that assumes the dimensions are multiple of each other. Padding would add another operation (`tpp.pad`).
+
+Transposes retain their dimensionality, but the dimensions are flipped. 
+
+The affine maps for 2D transpose is:
+```
+// Parallel input
+ Input: <(d0, d1) -> (d0, d1)>
+
+// Transposed output
+Output: <(d0, d1) -> (d1, d0)>
+```
+
+But you can transpose an ND tensor in any two dimensions (ex. block-transpose):
+```
+// Parallel input
+ Input: <(d0, d1, ..., dj, ..., dk, ..., dn) -> (d0, d1, ..., dj, ..., dk, ..., dn)>
+
+// Block-transposed output (not k <-> j)
+Output: <(d0, d1, ..., dj, ..., dk, ..., dn) -> (d0, d1, ..., dk, ..., dj, ..., dn)>
+```
