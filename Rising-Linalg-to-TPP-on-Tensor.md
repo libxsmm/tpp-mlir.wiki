@@ -161,7 +161,7 @@ As above, regardless of an `empty` being defined, any generic that only reads on
     outs(%3: tensor<32x32xf32>) {      // Note: %3 is the empty that is never used (ie. used as "shape")
       ^bb0(%a: f32, %b: f32):
         %0 = arith.maxf %a, %c0 : f32  // Note: Reads from ins, does not write to outs (%a is an element of %2)
-        linalg.yield %0: f32           // Note: %3 is never read from/written to
+        linalg.yield %0: f32           // Note: %b is never read from/written to
   } -> tensor<32x32xf32>
 
   // DPS in-place
@@ -299,3 +299,71 @@ The reasons we don't have a flag at `tpp` level in the first place are:
 * We still need the materializeable operations (`broadcast`, `reduce`, `transpose`) anyway.
 
 At `xsmm` level, the operations are just function calls, which need support all possible flags from libxsmm, so we need to carry them anyway, so we convert `tpp` operations as either `xsmm` calls or flags into other calls.
+
+# Binary Operations
+
+All `TPP` binary operations are element-wise compute operations on 2D tiles.
+
+XSMM supports broadcasting/reducing flags for binary calls but because it will depend on which operand it applies to, and could be fused in a BRGEMM nearby, we prefer to carry that information in the operand, as a unary op (`tpp.broadcast`, see above). Rising `linalg` generic operations to `TPP` requires understanding those subtleties.
+
+The basic pattern is:
+```mlir
+  // Out-of-line tensor
+  %0 = tensor.empty() : tensor<32x32xf32>
+  // Parallel element-wise map
+  #map = affine_map<(d0, d1) -> (d0, d1)>
+  // Single op inside
+  %1 = linalg.generic {indexing_maps = [#map, #map, #map], 
+                       iterator_types = ["parallel", "parallel"]}
+           ins(%arg0, %arg1: tensor<32x32xf32>, tensor<32x32xf32>) 
+           outs(%0: tensor<32x32xf32>) {         // Note: %0 never read/rwitten
+       ^bb0(%in: f32, %in_1: f32, %out: f32):
+          %0 = arith.addf %in, %in_1 : f32       // Adds element-wise
+          linalg.yield %0 : f32                  // Note: %out never read/rwitten
+  } -> tensor<32x32xf32>
+```
+
+Since a tensor operation always creates a new tensor, the `empty` is irrelevant and this lowers to:
+
+```mlir
+  %1 = tpp.add(%arg0, %arg1) : tensor<32x32xf32>
+```
+
+If the `%0` was created by another operation (in-place), this is still a job for bufferization and we don't need to make it explicit.
+
+However, there are two alternatives when it comes to affine maps that indicate broadcast or reduction:
+
+```mlir
+  // Out-of-line tensor
+  %0 = tensor.empty() : tensor<32x32xf32>
+  // Parallel and broadcast element-wise map
+  #parallel-map = affine_map<(d0, d1) -> (d0, d1)>
+  #bcast-map = affine_map<(d0, d1) -> (d0)>
+  // Single op inside
+  %1 = linalg.generic {indexing_maps = [#parallel-map, #bcast-map, #parallel-map], 
+                       iterator_types = ["parallel", "parallel"]}
+           ins(%arg0, %arg1: tensor<32x32xf32>, tensor<32xf32>) // Note: %arg0 is 2D while %arg1 is 1D
+           outs(%0: tensor<32x32xf32>) {         // Note: %0 never read/rwitten
+       ^bb0(%in: f32, %in_1: f32, %out: f32):
+          %0 = arith.addf %in, %in_1 : f32       // Adds element-wise
+          linalg.yield %0 : f32                  // Note: %out never read/rwitten
+  } -> tensor<32x32xf32>
+```
+
+This means "broadcast on `%arg1` before adding", which needs an allocation or "read the same row every time" which doesn't. Both these semantics are supported by `xsmm`.
+
+Here's the equivalent:
+```mlir
+  // %arg1 is tensor<32xf32>
+  %0 = tpp.broadcast(%arg1) : tensor<32x32xf32>
+  // Note: both operands and the return value are 2D
+  %1 = tpp.add(%arg0, %0) : tensor<32x32xf32>
+```
+
+If the broadcast map was applied to the first argument (`%arg0`), this would be:
+```mlir
+  // %arg0 is tensor<32xf32>
+  %0 = tpp.broadcast(%arg0) : tensor<32x32xf32>
+  // Note: both operands and the return value are 2D
+  %1 = tpp.add(%0, %arg1 : tensor<32x32xf32>, tensor<32x32xf32>) : tensor<32x32xf32>
+```
