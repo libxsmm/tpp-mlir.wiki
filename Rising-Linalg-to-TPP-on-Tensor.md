@@ -1,4 +1,4 @@
-This document aims to collect the patterns we're looking for when raising `linalg` generic operations to `TPP` operations on tensor.
+This document aims to collect the patterns we're looking for when rising `linalg` generic operations to `TPP` operations on tensor.
 
 Because `TPP` on tensors does not use Destination-Passing-Style (DPS) and `linalg` does, we need to make sure the patterns we find are convertible without loss of information.
 
