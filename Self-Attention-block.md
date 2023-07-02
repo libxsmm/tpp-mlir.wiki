@@ -132,6 +132,8 @@ Previous code converted to StableHlo using `tf-opt -tf-lower-to-mlprogram-and-hl
 return %22 : tensor<64x32x512xf32>
 ```
 
+IR emitted by TF converting to linalg: https://gist.github.com/chelini/393ee9334a1a21a1e5781ddafcd003fa
+
 see full IR here: https://gist.github.com/chelini/358f4fabf2c7683184cce9a329513ca2
 Linalg IR printed using IREE:
 
