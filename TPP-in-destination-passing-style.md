@@ -31,6 +31,37 @@ And the bufferize over `%6`:
 
 This is not optimal. As a solution we could "canonicalize" the linalg IR to drop unused output, and use `%expanded_8` as a destination.
 
+3. Unclear how to express DPS operation using non-DPS ones without loosing performance. The example, is upstream `tensor.unpack` decomposition. For example, consider:
+
+```
+func.func @entry(%arg0: tensor<64x64xf32>, %arg1: tensor<64x64xf32>, %arg2: tensor<64x64xf32>) -> tensor<64x64xf32> {
+ %0 = linalg.matmul ins(%arg0, %arg1 : tensor<64x64xf32>, tensor<64x64xf32>) outs(%arg2 : tensor<64x64xf32>) -> tensor<64x64xf32>
+ return %0 : tensor<64x64xf32>
+}
+```
+It is packed as:
+
+```
+...
+%3 = linalg.generic {indexing_maps = [#map, #map1, #map2], iterator_types = ["parallel", "parallel", "reduction", "parallel", "parallel", "reduction"]} ins(%pack, %pack_0 : tensor<2x2x32x32xf32>, tensor<2x2x32x32xf32>) outs(%pack_1 : tensor<2x2x32x32xf32>) {
+    ^bb0(%in: f32, %in_2: f32, %out: f32):
+      %4 = arith.mulf %in, %in_2 : f32
+      %5 = arith.addf %out, %4 : f32
+      linalg.yield %5 : f32
+    } -> tensor<2x2x32x32xf32>
+// So far so good, DPS is respected as `tensor.unpack` "write" into %arg2.
+%unpack = tensor.unpack %3 inner_dims_pos = [0, 1] inner_tiles = [32, 32] into %arg2 : tensor<2x2x32x32xf32> -> tensor<64x64xf32>
+```
+But when decomposing `tensor.unpack`:
+
+```
+// `tensor.unpack` decomposition. Legit rewrite at tensor level but leaks memory.
+%alloc_4 = memref.alloc() {alignment = 64 : i64} : memref<2x32x2x32xf32>
+linalg.transpose ins(%alloc : memref<2x2x32x32xf32>) outs(%alloc_4 : memref<2x32x2x32xf32>) permutation = [0, 2, 1, 3]
+%collapse_shape = memref.collapse_shape %alloc_4 [[0, 1], [2, 3]] : memref<2x32x2x32xf32> into memref<64x64xf32
+// leak alloc_4 (`collapse_shape` should "write" into %arg2).
+```
+
 # Move to DPS
 
 If we move to DPS here the todo list:
