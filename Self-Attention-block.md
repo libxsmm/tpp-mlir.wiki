@@ -332,3 +332,14 @@ Assuming we pack each `linalg.matmul` using a blocking factors of 32. The code a
 It is unclear how to propagate through the `tensor.unpack`. A possible solution is to try to sink the `expand_shape`. Is
 this the right abstraction for running the packing propagation? The `expand_shape` are a consequence on how IREE rewrites 
 the IR, perhaps we should avoid applying this patterns in the first place?
+
+## Packing overhead
+
+----------------------------------------------------------------
+Benchmark                      Time             CPU   Iterations
+----------------------------------------------------------------
+BM_transpose_tpp          173069 ns       173066 ns         4046
+BM_pack_tpp               173082 ns       173079 ns         4044
+BM_unpack_tpp             591061 ns       591031 ns         1110
+BM_mha_projection_tpp   12095330 ns     12095010 ns           58
+BM_brgemm_tpp            9632356 ns      9631671 ns           72
