@@ -335,6 +335,7 @@ the IR, perhaps we should avoid applying this patterns in the first place?
 
 ## Packing overhead
 
+```
 ----------------------------------------------------------------
 Benchmark                      Time             CPU   Iterations
 ----------------------------------------------------------------
@@ -343,3 +344,4 @@ BM_pack_tpp               173082 ns       173079 ns    �
 BM_unpack_tpp             591061 ns       591031 ns         1110
 BM_mha_projection_tpp   12095330 ns     12095010 ns           58
 BM_brgemm_tpp            9632356 ns      9631671 ns           72
+```
