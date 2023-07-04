@@ -345,7 +345,7 @@ BM_unpack_tpp             591061 ns       591031 ns     �
 BM_mha_projection_tpp   12095330 ns     12095010 ns           58
 BM_brgemm_tpp            9632356 ns      9631671 ns           72
 ```
-`BM_transpose_tpp` is a `linalg.transpose`, `BM_pack_tpp` is a pack operation lowered using `tpp.identity`.
+`BM_transpose_tpp` is a `linalg.transpose` lowered using `tpp.identity`, `BM_pack_tpp` is a pack operation lowered using `tpp.identity`.
 `BM_unpack_tpp` is an unpack operation lowered using a `tpp.identity` and a `linalg.copy`, the latter is 
 needed to preserve DPS. `BM_brgemm_tpp` is a BRGEMM operation lowered using `tpp.brgemm` while `BM_mha_projection_tpp`
 is an entire projection (BRGEMM + tpp.zero as init + pack on A operand and unpack on output).
