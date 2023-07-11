@@ -18,3 +18,5 @@ BRGEMM on:
 `n = j`
 
 `k = small k`
+
+Parallelize on the "others" parallel dimensions.
