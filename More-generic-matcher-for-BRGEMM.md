@@ -7,7 +7,7 @@ BRGEMM on:
 
 `batch = K`
 
-`lda = 1`
+`lda = K * k`
 
 `ldb = J * j`
 
