@@ -349,3 +349,8 @@ BM_brgemm_tpp            9632356 ns      9631671 ns      �
 `BM_unpack_tpp` is an unpack operation lowered using a `tpp.identity` and a `linalg.copy`, the latter is 
 needed to preserve DPS. `BM_brgemm_tpp` is a BRGEMM operation lowered using `tpp.brgemm` while `BM_mha_projection_tpp`
 is an entire projection (BRGEMM + tpp.zero as init + pack on A operand and unpack on output).
+
+## Source:
+- https://github.com/bytedance/ByteTransformer/blob/5d41206b5cfe7b65e28a7b007bc5a486d306cae3/unit_test/python_scripts/bert_transformer_test.py#L120
+
+- ByteTransformer: A High-Performance Transformer Boosted for Variable-Length Inputs
