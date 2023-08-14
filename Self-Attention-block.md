@@ -354,3 +354,6 @@ is an entire projection (BRGEMM + tpp.zero as init + pack on A operand and unpac
 - https://github.com/bytedance/ByteTransformer/blob/5d41206b5cfe7b65e28a7b007bc5a486d306cae3/unit_test/python_scripts/bert_transformer_test.py#L120
 
 - ByteTransformer: A High-Performance Transformer Boosted for Variable-Length Inputs
+
+## Layer norm from torch:
+https://gist.github.com/silvasean/b9c5f60dfbe3f51cf079bad3c76d095a
