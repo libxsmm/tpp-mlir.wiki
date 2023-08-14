@@ -357,3 +357,239 @@ is an entire projection (BRGEMM + tpp.zero as init + pack on A operand and unpac
 
 ## Layer norm from torch:
 https://gist.github.com/silvasean/b9c5f60dfbe3f51cf079bad3c76d095a
+
+## Gelu
+
+```python
+import tensorflow as tf
+import keras_nlp
+from tensorflow.python.pywrap_mlir import import_graphdef
+from tensorflow import keras
+from tensorflow.keras import layers
+from tensorflow.python.compiler.mlir import mlir
+from tensorflow.python.framework.convert_to_constants import convert_variables_to_constants_v2
+
+class SimpleGelu(tf.Module):
+    def __init__(self):
+        super().__init__()
+
+    @tf.function(jit_compile=True)
+    def forward(self, x):
+        return tf.keras.activations.gelu(x, approximate=False)
+
+x = tf.keras.Input(shape=[32, 512], batch_size=64, dtype=tf.float32)
+
+model = SimpleGelu()
+concrete_func = model.forward.get_concrete_function(tf.TensorSpec(shape=x.shape, dtype=tf.float32))
+concrete_func = convert_variables_to_constants_v2(concrete_func)
+graph = concrete_func.graph.as_graph_def()
+
+mlir_tf = import_graphdef(
+        graph,
+        "tf-standard-pipeline",
+        False,
+        input_names=["x"],
+        input_data_types=["DT_FLOAT"],
+        input_data_shapes=["64,32,512"],
+        output_names=["Identity:0"]
+    )
+print(mlir_tf)
+```
+
+Translates to:
+
+```mlir
+module attributes {tf.versions = {bad_consumers = [], min_consumer = 0 : i32, producer = 1395 : i32}} {
+  func.func @main(%arg0: tensor<64x32x512xf32>) -> tensor<64x32x512xf32> attributes {tf.entry_function = {control_outputs = "", inputs = "x", outputs = "Identity:0"}} {
+    %cst = "tf.Const"() {value = dense<0.707106769> : tensor<f32>} : () -> tensor<f32>
+    %cst_0 = "tf.Const"() {device = "", value = dense<1.000000e+00> : tensor<f32>} : () -> tensor<f32>
+    %cst_1 = "tf.Const"() {device = "", value = dense<5.000000e-01> : tensor<f32>} : () -> tensor<f32>
+    %0 = "tf.Mul"(%arg0, %cst_1) {device = ""} : (tensor<64x32x512xf32>, tensor<f32>) -> tensor<64x32x512xf32>
+    %1 = "tf.Mul"(%arg0, %cst) : (tensor<64x32x512xf32>, tensor<f32>) -> tensor<64x32x512xf32>
+    %2 = "tf.Erf"(%1) {device = ""} : (tensor<64x32x512xf32>) -> tensor<64x32x512xf32>
+    %3 = "tf.AddV2"(%2, %cst_0) {device = ""} : (tensor<64x32x512xf32>, tensor<f32>) -> tensor<64x32x512xf32>
+    %4 = "tf.Mul"(%0, %3) {device = ""} : (tensor<64x32x512xf32>, tensor<64x32x512xf32>) -> tensor<64x32x512xf32>
+    %5 = "tf.Identity"(%4) {device = ""} : (tensor<64x32x512xf32>) -> tensor<64x32x512xf32>
+    return %5 : tensor<64x32x512xf32>
+  }
+}
+```
+
+Lowering to Linalg using: `./tf-opt gelu.mlir -tf-lower-to-mlprogram-and-hlo -stablehlo-legalize-to-hlo -hlo-legalize-to-linalg -canonicalize -cse`
+
+We get: 
+
+```mlir
+#map = affine_map<(d0, d1, d2) -> (d0, d1, d2)>
+module {
+  func.func @main(%arg0: tensor<64x32x512xf32>) -> tensor<64x32x512xf32> {
+    %cst = arith.constant dense<1.000000e+00> : tensor<64x32x512xf32>
+    %cst_0 = arith.constant dense<0.707106769> : tensor<64x32x512xf32>
+    %cst_1 = arith.constant dense<5.000000e-01> : tensor<64x32x512xf32>
+    %cst_2 = arith.constant dense<-1.000000e+00> : tensor<64x32x512xf32>
+    %cst_3 = arith.constant dense<-0.0142647391> : tensor<64x32x512xf32>
+    %cst_4 = arith.constant dense<-0.00737332925> : tensor<64x32x512xf32>
+    %cst_5 = arith.constant dense<-0.00168282702> : tensor<64x32x512xf32>
+    %cst_6 = arith.constant dense<-2.13374049E-4> : tensor<64x32x512xf32>
+    %cst_7 = arith.constant dense<-1.45660715E-5> : tensor<64x32x512xf32>
+    %cst_8 = arith.constant dense<-0.0160960332> : tensor<64x32x512xf32>
+    %cst_9 = arith.constant dense<-2.954600e-03> : tensor<64x32x512xf32>
+    %cst_10 = arith.constant dense<-7.34990637E-4> : tensor<64x32x512xf32>
+    %cst_11 = arith.constant dense<-5.69250624E-5> : tensor<64x32x512xf32>
+    %cst_12 = arith.constant dense<-2.10102394E-6> : tensor<64x32x512xf32>
+    %cst_13 = arith.constant dense<2.77068146E-8> : tensor<64x32x512xf32>
+    %cst_14 = arith.constant dense<-2.72614237E-10> : tensor<64x32x512xf32>
+    %cst_15 = arith.constant dense<4.000000e+00> : tensor<64x32x512xf32>
+    %cst_16 = arith.constant dense<-4.000000e+00> : tensor<64x32x512xf32>
+    %0 = tensor.empty() : tensor<64x32x512xf32>
+    %1 = linalg.generic {indexing_maps = [#map, #map, #map], iterator_types = ["parallel", "parallel", "parallel"]} ins(%arg0, %cst_1 : tensor<64x32x512xf32>, tensor<64x32x512xf32>) outs(%0 : tensor<64x32x512xf32>) {
+    ^bb0(%in: f32, %in_17: f32, %out: f32):
+      %30 = arith.mulf %in, %in_17 : f32
+      linalg.yield %30 : f32
+    } -> tensor<64x32x512xf32>
+    %2 = linalg.generic {indexing_maps = [#map, #map, #map], iterator_types = ["parallel", "parallel", "parallel"]} ins(%arg0, %cst_0 : tensor<64x32x512xf32>, tensor<64x32x512xf32>) outs(%0 : tensor<64x32x512xf32>) {
+    ^bb0(%in: f32, %in_17: f32, %out: f32):
+      %30 = arith.mulf %in, %in_17 : f32
+      linalg.yield %30 : f32
+    } -> tensor<64x32x512xf32>
+    %3 = linalg.generic {indexing_maps = [#map, #map, #map, #map], iterator_types = ["parallel", "parallel", "parallel"]} ins(%cst_16, %2, %cst_15 : tensor<64x32x512xf32>, tensor<64x32x512xf32>, tensor<64x32x512xf32>) outs(%0 : tensor<64x32x512xf32>) {
+    ^bb0(%in: f32, %in_17: f32, %in_18: f32, %out: f32):
+      %30 = arith.maxf %in, %in_17 : f32
+      %31 = arith.minf %30, %in_18 : f32
+      linalg.yield %31 : f32
+    } -> tensor<64x32x512xf32>
+    %4 = linalg.generic {indexing_maps = [#map, #map, #map], iterator_types = ["parallel", "parallel", "parallel"]} ins(%3, %3 : tensor<64x32x512xf32>, tensor<64x32x512xf32>) outs(%0 : tensor<64x32x512xf32>) {
+    ^bb0(%in: f32, %in_17: f32, %out: f32):
+      %30 = arith.mulf %in, %in_17 : f32
+      linalg.yield %30 : f32
+    } -> tensor<64x32x512xf32>
+    %5 = linalg.generic {indexing_maps = [#map, #map, #map], iterator_types = ["parallel", "parallel", "parallel"]} ins(%4, %cst_14 : tensor<64x32x512xf32>, tensor<64x32x512xf32>) outs(%0 : tensor<64x32x512xf32>) {
+    ^bb0(%in: f32, %in_17: f32, %out: f32):
+      %30 = arith.mulf %in, %in_17 : f32
+      linalg.yield %30 : f32
+    } -> tensor<64x32x512xf32>
+    %6 = linalg.generic {indexing_maps = [#map, #map, #map], iterator_types = ["parallel", "parallel", "parallel"]} ins(%5, %cst_13 : tensor<64x32x512xf32>, tensor<64x32x512xf32>) outs(%0 : tensor<64x32x512xf32>) {
+    ^bb0(%in: f32, %in_17: f32, %out: f32):
+      %30 = arith.addf %in, %in_17 : f32
+      linalg.yield %30 : f32
+    } -> tensor<64x32x512xf32>
+    %7 = linalg.generic {indexing_maps = [#map, #map, #map], iterator_types = ["parallel", "parallel", "parallel"]} ins(%6, %4 : tensor<64x32x512xf32>, tensor<64x32x512xf32>) outs(%0 : tensor<64x32x512xf32>) {
+    ^bb0(%in: f32, %in_17: f32, %out: f32):
+      %30 = arith.mulf %in, %in_17 : f32
+      linalg.yield %30 : f32
+    } -> tensor<64x32x512xf32>
+    %8 = linalg.generic {indexing_maps = [#map, #map, #map], iterator_types = ["parallel", "parallel", "parallel"]} ins(%7, %cst_12 : tensor<64x32x512xf32>, tensor<64x32x512xf32>) outs(%0 : tensor<64x32x512xf32>) {
+    ^bb0(%in: f32, %in_17: f32, %out: f32):
+      %30 = arith.addf %in, %in_17 : f32
+      linalg.yield %30 : f32
+    } -> tensor<64x32x512xf32>
+    %9 = linalg.generic {indexing_maps = [#map, #map, #map], iterator_types = ["parallel", "parallel", "parallel"]} ins(%8, %4 : tensor<64x32x512xf32>, tensor<64x32x512xf32>) outs(%0 : tensor<64x32x512xf32>) {
+    ^bb0(%in: f32, %in_17: f32, %out: f32):
+      %30 = arith.mulf %in, %in_17 : f32
+      linalg.yield %30 : f32
+    } -> tensor<64x32x512xf32>
+    %10 = linalg.generic {indexing_maps = [#map, #map, #map], iterator_types = ["parallel", "parallel", "parallel"]} ins(%9, %cst_11 : tensor<64x32x512xf32>, tensor<64x32x512xf32>) outs(%0 : tensor<64x32x512xf32>) {
+    ^bb0(%in: f32, %in_17: f32, %out: f32):
+      %30 = arith.addf %in, %in_17 : f32
+      linalg.yield %30 : f32
+    } -> tensor<64x32x512xf32>
+    %11 = linalg.generic {indexing_maps = [#map, #map, #map], iterator_types = ["parallel", "parallel", "parallel"]} ins(%10, %4 : tensor<64x32x512xf32>, tensor<64x32x512xf32>) outs(%0 : tensor<64x32x512xf32>) {
+    ^bb0(%in: f32, %in_17: f32, %out: f32):
+      %30 = arith.mulf %in, %in_17 : f32
+      linalg.yield %30 : f32
+    } -> tensor<64x32x512xf32>
+    %12 = linalg.generic {indexing_maps = [#map, #map, #map], iterator_types = ["parallel", "parallel", "parallel"]} ins(%11, %cst_10 : tensor<64x32x512xf32>, tensor<64x32x512xf32>) outs(%0 : tensor<64x32x512xf32>) {
+    ^bb0(%in: f32, %in_17: f32, %out: f32):
+      %30 = arith.addf %in, %in_17 : f32
+      linalg.yield %30 : f32
+    } -> tensor<64x32x512xf32>
+    %13 = linalg.generic {indexing_maps = [#map, #map, #map], iterator_types = ["parallel", "parallel", "parallel"]} ins(%12, %4 : tensor<64x32x512xf32>, tensor<64x32x512xf32>) outs(%0 : tensor<64x32x512xf32>) {
+    ^bb0(%in: f32, %in_17: f32, %out: f32):
+      %30 = arith.mulf %in, %in_17 : f32
+      linalg.yield %30 : f32
+    } -> tensor<64x32x512xf32>
+    %14 = linalg.generic {indexing_maps = [#map, #map, #map], iterator_types = ["parallel", "parallel", "parallel"]} ins(%13, %cst_9 : tensor<64x32x512xf32>, tensor<64x32x512xf32>) outs(%0 : tensor<64x32x512xf32>) {
+    ^bb0(%in: f32, %in_17: f32, %out: f32):
+      %30 = arith.addf %in, %in_17 : f32
+      linalg.yield %30 : f32
+    } -> tensor<64x32x512xf32>
+    %15 = linalg.generic {indexing_maps = [#map, #map, #map], iterator_types = ["parallel", "parallel", "parallel"]} ins(%14, %4 : tensor<64x32x512xf32>, tensor<64x32x512xf32>) outs(%0 : tensor<64x32x512xf32>) {
+    ^bb0(%in: f32, %in_17: f32, %out: f32):
+      %30 = arith.mulf %in, %in_17 : f32
+      linalg.yield %30 : f32
+    } -> tensor<64x32x512xf32>
+    %16 = linalg.generic {indexing_maps = [#map, #map, #map], iterator_types = ["parallel", "parallel", "parallel"]} ins(%15, %cst_8 : tensor<64x32x512xf32>, tensor<64x32x512xf32>) outs(%0 : tensor<64x32x512xf32>) {
+    ^bb0(%in: f32, %in_17: f32, %out: f32):
+      %30 = arith.addf %in, %in_17 : f32
+      linalg.yield %30 : f32
+    } -> tensor<64x32x512xf32>
+    %17 = linalg.generic {indexing_maps = [#map, #map, #map], iterator_types = ["parallel", "parallel", "parallel"]} ins(%4, %cst_7 : tensor<64x32x512xf32>, tensor<64x32x512xf32>) outs(%0 : tensor<64x32x512xf32>) {
+    ^bb0(%in: f32, %in_17: f32, %out: f32):
+      %30 = arith.mulf %in, %in_17 : f32
+      linalg.yield %30 : f32
+    } -> tensor<64x32x512xf32>
+    %18 = linalg.generic {indexing_maps = [#map, #map, #map], iterator_types = ["parallel", "parallel", "parallel"]} ins(%17, %cst_6 : tensor<64x32x512xf32>, tensor<64x32x512xf32>) outs(%0 : tensor<64x32x512xf32>) {
+    ^bb0(%in: f32, %in_17: f32, %out: f32):
+      %30 = arith.addf %in, %in_17 : f32
+      linalg.yield %30 : f32
+    } -> tensor<64x32x512xf32>
+    %19 = linalg.generic {indexing_maps = [#map, #map, #map], iterator_types = ["parallel", "parallel", "parallel"]} ins(%18, %4 : tensor<64x32x512xf32>, tensor<64x32x512xf32>) outs(%0 : tensor<64x32x512xf32>) {
+    ^bb0(%in: f32, %in_17: f32, %out: f32):
+      %30 = arith.mulf %in, %in_17 : f32
+      linalg.yield %30 : f32
+    } -> tensor<64x32x512xf32>
+    %20 = linalg.generic {indexing_maps = [#map, #map, #map], iterator_types = ["parallel", "parallel", "parallel"]} ins(%19, %cst_5 : tensor<64x32x512xf32>, tensor<64x32x512xf32>) outs(%0 : tensor<64x32x512xf32>) {
+    ^bb0(%in: f32, %in_17: f32, %out: f32):
+      %30 = arith.addf %in, %in_17 : f32
+      linalg.yield %30 : f32
+    } -> tensor<64x32x512xf32>
+    %21 = linalg.generic {indexing_maps = [#map, #map, #map], iterator_types = ["parallel", "parallel", "parallel"]} ins(%20, %4 : tensor<64x32x512xf32>, tensor<64x32x512xf32>) outs(%0 : tensor<64x32x512xf32>) {
+    ^bb0(%in: f32, %in_17: f32, %out: f32):
+      %30 = arith.mulf %in, %in_17 : f32
+      linalg.yield %30 : f32
+    } -> tensor<64x32x512xf32>
+    %22 = linalg.generic {indexing_maps = [#map, #map, #map], iterator_types = ["parallel", "parallel", "parallel"]} ins(%21, %cst_4 : tensor<64x32x512xf32>, tensor<64x32x512xf32>) outs(%0 : tensor<64x32x512xf32>) {
+    ^bb0(%in: f32, %in_17: f32, %out: f32):
+      %30 = arith.addf %in, %in_17 : f32
+      linalg.yield %30 : f32
+    } -> tensor<64x32x512xf32>
+    %23 = linalg.generic {indexing_maps = [#map, #map, #map], iterator_types = ["parallel", "parallel", "parallel"]} ins(%22, %4 : tensor<64x32x512xf32>, tensor<64x32x512xf32>) outs(%0 : tensor<64x32x512xf32>) {
+    ^bb0(%in: f32, %in_17: f32, %out: f32):
+      %30 = arith.mulf %in, %in_17 : f32
+      linalg.yield %30 : f32
+    } -> tensor<64x32x512xf32>
+    %24 = linalg.generic {indexing_maps = [#map, #map, #map], iterator_types = ["parallel", "parallel", "parallel"]} ins(%23, %cst_3 : tensor<64x32x512xf32>, tensor<64x32x512xf32>) outs(%0 : tensor<64x32x512xf32>) {
+    ^bb0(%in: f32, %in_17: f32, %out: f32):
+      %30 = arith.addf %in, %in_17 : f32
+      linalg.yield %30 : f32
+    } -> tensor<64x32x512xf32>
+    %25 = linalg.generic {indexing_maps = [#map, #map, #map], iterator_types = ["parallel", "parallel", "parallel"]} ins(%3, %16 : tensor<64x32x512xf32>, tensor<64x32x512xf32>) outs(%0 : tensor<64x32x512xf32>) {
+    ^bb0(%in: f32, %in_17: f32, %out: f32):
+      %30 = arith.mulf %in, %in_17 : f32
+      linalg.yield %30 : f32
+    } -> tensor<64x32x512xf32>
+    %26 = linalg.generic {indexing_maps = [#map, #map, #map], iterator_types = ["parallel", "parallel", "parallel"]} ins(%25, %24 : tensor<64x32x512xf32>, tensor<64x32x512xf32>) outs(%0 : tensor<64x32x512xf32>) {
+    ^bb0(%in: f32, %in_17: f32, %out: f32):
+      %30 = arith.divf %in, %in_17 : f32
+      linalg.yield %30 : f32
+    } -> tensor<64x32x512xf32>
+    %27 = linalg.generic {indexing_maps = [#map, #map, #map, #map], iterator_types = ["parallel", "parallel", "parallel"]} ins(%cst_2, %26, %cst : tensor<64x32x512xf32>, tensor<64x32x512xf32>, tensor<64x32x512xf32>) outs(%0 : tensor<64x32x512xf32>) {
+    ^bb0(%in: f32, %in_17: f32, %in_18: f32, %out: f32):
+      %30 = arith.maxf %in, %in_17 : f32
+      %31 = arith.minf %30, %in_18 : f32
+      linalg.yield %31 : f32
+    } -> tensor<64x32x512xf32>
+    %28 = linalg.generic {indexing_maps = [#map, #map, #map], iterator_types = ["parallel", "parallel", "parallel"]} ins(%27, %cst : tensor<64x32x512xf32>, tensor<64x32x512xf32>) outs(%0 : tensor<64x32x512xf32>) {
+    ^bb0(%in: f32, %in_17: f32, %out: f32):
+      %30 = arith.addf %in, %in_17 : f32
+      linalg.yield %30 : f32
+    } -> tensor<64x32x512xf32>
+    %29 = linalg.generic {indexing_maps = [#map, #map, #map], iterator_types = ["parallel", "parallel", "parallel"]} ins(%1, %28 : tensor<64x32x512xf32>, tensor<64x32x512xf32>) outs(%0 : tensor<64x32x512xf32>) {
+    ^bb0(%in: f32, %in_17: f32, %out: f32):
+      %30 = arith.mulf %in, %in_17 : f32
+      linalg.yield %30 : f32
+    } -> tensor<64x32x512xf32>
+    return %29 : tensor<64x32x512xf32>
+  }
+}
+```
