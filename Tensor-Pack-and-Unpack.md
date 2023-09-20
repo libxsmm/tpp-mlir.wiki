@@ -88,3 +88,121 @@ Example:
                    |     /  \     |  \
                [ 128 x  8 x 16 x 16 x 64 ]
 ```
+
+## Performance numbers:
+
+```
+~/tpp-sandbox-micro-bench# tpp-opt mlir/pack_gemm_operand_a.mlir -tpp-mapping -bufferize -convert-memref-to-xsmm  
+module {
+  func.func @pack_gemm_operand_a(%arg0: memref<512x1024xf32>, %arg1: memref<16x32x32x32xf32>) -> memref<16x32x32x32xf32> attributes {llvm.emit_c_interface} {
+    %c0 = arith.constant 0 : index
+    %c1 = arith.constant 1 : index
+    %c16 = arith.constant 16 : index
+    %c32 = arith.constant 32 : index
+    scf.for %arg2 = %c0 to %c16 step %c1 {
+      scf.for %arg3 = %c0 to %c32 step %c1 {
+        %0 = arith.muli %arg2, %c32 : index
+        %1 = arith.muli %arg3, %c32 : index
+        %subview = memref.subview %arg0[%0, %1] [32, 32] [1, 1] : memref<512x1024xf32> to memref<32x32xf32, strided<[1024, 1], offset: ?>>
+        %subview_0 = memref.subview %arg1[%arg2, %arg3, 0, 0] [1, 1, 32, 32] [1, 1, 1, 1] : memref<16x32x32x32xf32> to memref<32x32xf32, strided<[32, 1], offset: ?>>
+        %2 = xsmm.unary.dispatch identity [32, 32, 1024, 32] flags = (none) data_type = f32
+        xsmm.unary identity(data_type = f32, %2, %subview, %subview_0) : (i64, memref<32x32xf32, strided<[1024, 1], offset: ?>>, memref<32x32xf32, strided<[32, 1], offset: ?>>) -> ()
+      }
+    }
+    return %arg1 : memref<16x32x32x32xf32>
+  }
+}
+```
+
+```
+~/tpp-sandbox-micro-bench# tpp-opt mlir/unpack_gemm_operand.mlir -tpp-mapping -bufferize -convert-memref-to-xsmm 
+module {
+  func.func @unpack_gemm_operand(%arg0: memref<16x16x32x32xf32>, %arg1: memref<512x512xf32>) -> memref<512x512xf32> attributes {llvm.emit_c_interface} {
+    %c0 = arith.constant 0 : index
+    %c1 = arith.constant 1 : index
+    %c16 = arith.constant 16 : index
+    %c32 = arith.constant 32 : index
+    scf.for %arg2 = %c0 to %c16 step %c1 {
+      scf.for %arg3 = %c0 to %c16 step %c1 {
+        %0 = arith.muli %arg2, %c32 : index
+        %1 = arith.muli %arg3, %c32 : index
+        %subview = memref.subview %arg0[%arg2, %arg3, 0, 0] [1, 1, 32, 32] [1, 1, 1, 1] : memref<16x16x32x32xf32> to memref<32x32xf32, strided<[32, 1], offset: ?>>
+        %subview_0 = memref.subview %arg1[%0, %1] [32, 32] [1, 1] : memref<512x512xf32> to memref<32x32xf32, strided<[512, 1], offset: ?>>
+        %2 = xsmm.unary.dispatch identity [32, 32, 32, 512] flags = (none) data_type = f32
+        xsmm.unary identity(data_type = f32, %2, %subview, %subview_0) : (i64, memref<32x32xf32, strided<[32, 1], offset: ?>>, memref<32x32xf32, strided<[512, 1], offset: ?>>) -> ()
+      }
+    }
+    return %arg1 : memref<512x512xf32>
+  }
+}
+```
+
+CPU Caches:
+  L1 Data 32 KiB (x6)
+  L1 Instruction 32 KiB (x6)
+  L2 Unified 256 KiB (x6)
+  L3 Unified 12288 KiB (x1)
+Load Average: 0.72, 0.77, 0.55
+----------------------------------------------------------------------------------------
+Benchmark                              Time             CPU   Iterations UserCounters...
+----------------------------------------------------------------------------------------
+BM_memcpy/262144_mean              13967 ns        13965 ns           50 bytes_per_second=69.9351Gi/s
+BM_memcpy/262144_median            13912 ns        13910 ns           50 bytes_per_second=70.206Gi/s
+BM_memcpy/262144_stddev              151 ns          151 ns           50 bytes_per_second=760.714Mi/s
+BM_memcpy/262144_cv                 1.08 %          1.08 %            50 bytes_per_second=1.06%
+BM_pack_gemm_operand_a_mean       162372 ns       162358 ns           50 bytes_per_second=12.047Gi/s
+BM_pack_gemm_operand_a_median     165627 ns       165600 ns           50 bytes_per_second=11.7942Gi/s
+BM_pack_gemm_operand_a_stddev       6157 ns         6155 ns           50 bytes_per_second=475.283Mi/s
+BM_pack_gemm_operand_a_cv           3.79 %          3.79 %            50 bytes_per_second=3.85%
+BM_unpack_gemm_operand_mean        95195 ns        95188 ns           50 bytes_per_second=10.3174Gi/s
+BM_unpack_gemm_operand_median      98148 ns        98139 ns           50 bytes_per_second=9.95084Gi/s
+BM_unpack_gemm_operand_stddev       6701 ns         6701 ns           50 bytes_per_second=862.63Mi/s
+BM_unpack_gemm_operand_cv           7.04 %          7.04 %            50 bytes_per_second=8.16%
+
+// Upstream linalg lowering.
+
+```
+~/tpp-sandbox-micro-bench# tpp-opt mlir/pack_gemm_operand_a.mlir -tpp-mapping -bufferize -convert-memref-to-xsmm 
+module {
+  func.func @pack_gemm_operand_a(%arg0: memref<512x1024xf32>, %arg1: memref<16x32x32x32xf32>) attributes {llvm.emit_c_interface} {
+    %expand_shape = memref.expand_shape %arg0 [[0, 1], [2, 3]] : memref<512x1024xf32> into memref<16x32x32x32xf32>
+    linalg.transpose ins(%expand_shape : memref<16x32x32x32xf32>) outs(%arg1 : memref<16x32x32x32xf32>) permutation = [0, 2, 1, 3] 
+    return
+  }
+}
+```
+
+```
+module {
+  func.func @unpack_gemm_operand(%arg0: memref<16x16x32x32xf32>, %arg1: memref<512x512xf32>) attributes {llvm.emit_c_interface} {
+    %alloc = memref.alloc() {alignment = 64 : i64} : memref<16x32x16x32xf32>
+    linalg.transpose ins(%arg0 : memref<16x16x32x32xf32>) outs(%alloc : memref<16x32x16x32xf32>) permutation = [0, 2, 1, 3] 
+    %collapse_shape = memref.collapse_shape %alloc [[0, 1], [2, 3]] : memref<16x32x16x32xf32> into memref<512x512xf32>
+    linalg.copy ins(%collapse_shape : memref<512x512xf32>) outs(%arg1 : memref<512x512xf32>)
+    memref.dealloc %alloc : memref<16x32x16x32xf32>
+    return
+  }
+}
+```
+
+CPU Caches:
+  L1 Data 32 KiB (x6)
+  L1 Instruction 32 KiB (x6)
+  L2 Unified 256 KiB (x6)
+  L3 Unified 12288 KiB (x1)
+Load Average: 0.83, 0.65, 0.42
+----------------------------------------------------------------------------------------
+Benchmark                              Time             CPU   Iterations UserCounters...
+----------------------------------------------------------------------------------------
+BM_pack_gemm_operand_a_mean       352527 ns       352477 ns           50 bytes_per_second=5.54246Gi/s
+BM_pack_gemm_operand_a_median     354444 ns       354424 ns           50 bytes_per_second=5.5107Gi/s
+BM_pack_gemm_operand_a_stddev       5449 ns         5477 ns           50 bytes_per_second=89.1645Mi/s
+BM_pack_gemm_operand_a_cv           1.55 %          1.55 %            50 bytes_per_second=1.57%
+BM_unpack_gemm_operand_mean       407236 ns       407182 ns           50 bytes_per_second=2.39837Gi/s
+BM_unpack_gemm_operand_median     406341 ns       406297 ns           50 bytes_per_second=2.40357Gi/s
+BM_unpack_gemm_operand_stddev       1438 ns         1448 ns           50 bytes_per_second=8.70749Mi/s
+BM_unpack_gemm_operand_cv           0.35 %          0.36 %            50 bytes_per_second=0.35%
+BM_memcpy/262144_mean              14219 ns        14218 ns           50 bytes_per_second=68.7323Gi/s
+BM_memcpy/262144_median            14039 ns        14038 ns           50 bytes_per_second=69.5664Gi/s
+BM_memcpy/262144_stddev              384 ns          384 ns           50 bytes_per_second=1.81746Gi/s
+BM_memcpy/262144_cv                 2.70 %          2.70 %            50 bytes_per_second=2.64%
