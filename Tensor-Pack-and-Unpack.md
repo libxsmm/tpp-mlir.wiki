@@ -91,6 +91,9 @@ Example:
 
 ## Performance numbers:
 
+tpp-opt commit: 70332c24b427086668a820ed7af985f821ce4b6c
+
+In-house decomposition
 ```
 ~/tpp-sandbox-micro-bench# tpp-opt mlir/pack_gemm_operand_a.mlir -tpp-mapping -bufferize -convert-memref-to-xsmm  
 module {
@@ -161,7 +164,7 @@ BM_unpack_gemm_operand_stddev       6701 ns         6701 ns           50 bytes_p
 BM_unpack_gemm_operand_cv           7.04 %          7.04 %            50 bytes_per_second=8.16%
 ```
 
-// Upstream linalg lowering.
+// Upstream linalg lowering. NOTE: Linalg is lowered to loops.
 
 ```
 ~/tpp-sandbox-micro-bench# tpp-opt mlir/pack_gemm_operand_a.mlir -tpp-mapping -bufferize -convert-memref-to-xsmm 
