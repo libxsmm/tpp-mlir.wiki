@@ -137,6 +137,7 @@ module {
 }
 ```
 
+```
 CPU Caches:
   L1 Data 32 KiB (x6)
   L1 Instruction 32 KiB (x6)
@@ -158,6 +159,7 @@ BM_unpack_gemm_operand_mean        95195 ns        95188 ns           50 bytes_p
 BM_unpack_gemm_operand_median      98148 ns        98139 ns           50 bytes_per_second=9.95084Gi/s
 BM_unpack_gemm_operand_stddev       6701 ns         6701 ns           50 bytes_per_second=862.63Mi/s
 BM_unpack_gemm_operand_cv           7.04 %          7.04 %            50 bytes_per_second=8.16%
+```
 
 // Upstream linalg lowering.
 
@@ -185,6 +187,7 @@ module {
 }
 ```
 
+```
 CPU Caches:
   L1 Data 32 KiB (x6)
   L1 Instruction 32 KiB (x6)
@@ -206,3 +209,4 @@ BM_memcpy/262144_mean              14219 ns        14218 ns           50 bytes_p
 BM_memcpy/262144_median            14039 ns        14038 ns           50 bytes_per_second=69.5664Gi/s
 BM_memcpy/262144_stddev              384 ns          384 ns           50 bytes_per_second=1.81746Gi/s
 BM_memcpy/262144_cv                 2.70 %          2.70 %            50 bytes_per_second=2.64%
+```
