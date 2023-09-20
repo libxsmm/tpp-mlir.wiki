@@ -92,6 +92,9 @@ Example:
 ## Performance numbers:
 
 tpp-opt commit: 70332c24b427086668a820ed7af985f821ce4b6c
+The pack and unpack are for a GEMM of size: 512x512x1024 (M, N, K). The pack
+is for the A operand (B is constant fold). Unpack is for the output. The performance
+are compared with a memcpy of size 512x512.
 
 In-house decomposition
 ```
@@ -164,7 +167,7 @@ BM_unpack_gemm_operand_stddev       6701 ns         6701 ns           50 bytes_p
 BM_unpack_gemm_operand_cv           7.04 %          7.04 %            50 bytes_per_second=8.16%
 ```
 
-// Upstream linalg lowering. NOTE: Linalg is lowered to loops.
+*Upstream linalg lowering. NOTE: Linalg is lowered to loops*
 
 ```
 ~/tpp-sandbox-micro-bench# tpp-opt mlir/pack_gemm_operand_a.mlir -tpp-mapping -bufferize -convert-memref-to-xsmm 
