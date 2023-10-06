@@ -216,3 +216,49 @@ BM_memcpy/262144_median            14039 ns        14038 ns           50 bytes_p
 BM_memcpy/262144_stddev              384 ns          384 ns           50 bytes_per_second=1.81746Gi/s
 BM_memcpy/262144_cv                 2.70 %          2.70 %            50 bytes_per_second=2.64%
 ```
+
+### Some thinking while looking at IR (Oct 6 2023)
+
+```
+func.func @unpack_fusion(%arg0: tensor<16x32x32x32xbf16>, %arg1: tensor<16x32x32x32xbf16>, %arg2: tensor<16x16x32x32xbf16>, %arg3: tensor<512x512xbf16>) -> tensor<512x512xbf16> {
+    %0 = linalg.generic {indexing_maps = [#map, #map1, #map2], iterator_types = ["parallel", "parallel", "reduction", "parallel", "parallel", "reduction"]} ins(%arg0, %arg1 : tensor<16x32x32x32xbf16>, tensor<16x32x32x32xbf16>) outs(%arg2 : tensor<16x16x32x32xbf16>) {
+    ^bb0(%in: bf16, %in_0: bf16, %out: bf16):
+      %1 = arith.mulf %in, %in_0 : bf16
+      %2 = arith.addf %out, %1 : bf16
+      linalg.yield %2 : bf16
+    } -> tensor<16x16x32x32xbf16>
+    %unpack = tensor.unpack %0 inner_dims_pos = [0, 1] inner_tiles = [32, 32] into %arg3 : tensor<16x16x32x32xbf16> -> tensor<512x512xbf16>
+    return %unpack : tensor<512x512xbf16>
+  }
+}
+```
+
+```
+#map = affine_map<(d0) -> (d0 floordiv 32)>
+#map1 = affine_map<(d0, d1, d2, d3) -> (d0, d1, d3)>
+#map2 = affine_map<(d0, d1, d2, d3) -> (d0, d3, d2)>
+#map3 = affine_map<(d0, d1, d2, d3) -> (d1, d2)>
+module {
+  func.func @unpack_fusion(%arg0: tensor<16x32x32x32xbf16>, %arg1: tensor<16x32x32x32xbf16>, %arg2: tensor<16x16x32x32xbf16>, %arg3: tensor<512x512xbf16>) -> tensor<512x512xbf16> {
+    %0 = scf.forall (%arg4, %arg5) = (0, 0) to (512, 512) step (32, 32) shared_outs(%arg6 = %arg3) -> (tensor<512x512xbf16>) {
+      %1 = affine.apply #map(%arg4)
+      %2 = affine.apply #map(%arg5)
+      %3 = affine.apply #map(%arg4)
+      %4 = affine.apply #map(%arg5)
+      %extracted_slice = tensor.extract_slice %arg0[%1, 0, 0, 0] [1, 32, 32, 32] [1, 1, 1, 1] : tensor<16x32x32x32xbf16> to tensor<32x32x32xbf16>
+      %extracted_slice_0 = tensor.extract_slice %arg1[%2, 0, 0, 0] [1, 32, 32, 32] [1, 1, 1, 1] : tensor<16x32x32x32xbf16> to tensor<32x32x32xbf16>
+      %extracted_slice_1 = tensor.extract_slice %arg2[%3, %4, 0, 0] [1, 1, 32, 32] [1, 1, 1, 1] : tensor<16x16x32x32xbf16> to tensor<32x32xbf16>
+      %5 = linalg.generic {indexing_maps = [#map1, #map2, #map3], iterator_types = ["reduction", "parallel", "parallel", "reduction"]} ins(%extracted_slice, %extracted_slice_0 : tensor<32x32x32xbf16>, tensor<32x32x32xbf16>) outs(%extracted_slice_1 : tensor<32x32xbf16>) {
+      ^bb0(%in: bf16, %in_2: bf16, %out: bf16):
+        %6 = arith.mulf %in, %in_2 : bf16
+        %7 = arith.addf %out, %6 : bf16
+        linalg.yield %7 : bf16
+      } -> tensor<32x32xbf16>
+      scf.forall.in_parallel {
+        tensor.parallel_insert_slice %5 into %arg6[%arg4, %arg5] [32, 32] [1, 1] : tensor<32x32xbf16> into tensor<512x512xbf16>
+      }
+    }
+    return %0 : tensor<512x512xbf16>
+  }
+}
+```
