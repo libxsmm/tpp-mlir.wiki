@@ -194,6 +194,43 @@ As expected, because the constants are splat, the "constant folding" is just a "
   // Reshaped
   %cst = arith.constant dense<1.000000e+00> : tensor<16x8x32x32xf32>
 ```
+The buffer allocation is also "constant folded", even if it isn't a constant per se, it's initialized with zeroes, so can be "constant reshaped":
+
+``mlir
+    %4 = tensor.empty() : tensor<8x8x32x32xf32>
+    %5 = linalg.fill ins(%cst_6 : f32) outs(%4 : tensor<8x8x32x32xf32>) -> tensor<8x8x32x32xf32>
+```
 
 ## Simplify Pack
+
+In the MLP model, it propagates the packed shape through the following element-wise ops.
+On the GEMM-only kernel, it fuses the `unpack` with the next layer's `pack` directly.
+
+```mlir
+  // GEMM on packed shapes, 
+  %3 = linalg.generic {indexing_maps = [affine_map<(d0, d1, d2, d3, d4, d5) -> (d0, d2, d3, d5)>, affine_map<(d0, d1, d2, d3, d4, d5) -> (d1, d2, d5, d4)>, affine_map<(d0, d1, d2, d3, d4, d5) -> (d0, d1, d3, d4)>], iterator_types = ["parallel", "parallel", "reduction", "parallel", "parallel", "reduction"]} ins(%pack, %cst_1 : tensor<8x4x32x32xf32>, tensor<8x4x32x32xf32>) outs(%2 : tensor<8x8x32x32xf32>) {
+  ^bb0(%in: f32, %in_4: f32, %out: f32):
+    %13 = arith.mulf %in, %in_4 : f32
+    %14 = arith.addf %out, %13 : f32
+    linalg.yield %14 : f32
+  } -> tensor<8x8x32x32xf32>
+  // No more tensor.unpack
+
+  // Bias Add on the packed shape
+  %4 = linalg.generic {indexing_maps = [affine_map<(d0, d1, d2, d3) -> (d0, d1, d2, d3)>, affine_map<(d0, d1, d2, d3) -> (d0, d1, d2, d3)>], iterator_types = ["parallel", "parallel", "parallel", "parallel"]} ins(%cst_2 : tensor<8x8x32x32xf32>) outs(%3 : tensor<8x8x32x32xf32>) {
+  ^bb0(%in: f32, %out: f32):
+    %13 = arith.addf %in, %out : f32
+    linalg.yield %13 : f32
+  } -> tensor<8x8x32x32xf32>
+
+  // ReLU on the packed shape
+  %5 = linalg.generic {indexing_maps = [affine_map<(d0, d1, d2, d3) -> (d0, d1, d2, d3)>], iterator_types = ["parallel", "parallel", "parallel", "parallel"]} outs(%4 : tensor<8x8x32x32xf32>) {
+  ^bb0(%out: f32):
+    %13 = arith.maximumf %out, %cst_3 : f32
+    linalg.yield %13 : f32
+  } -> tensor<8x8x32x32xf32>
+
+  // Next GEMM takes the packed shape %5 directly
+  %10 = linalg.generic ... ins(%5, %cst : tensor<8x8x32x32xf32>, tensor<16x8x32x32xf32>) outs(%9 : tensor<8x16x32x32xf32>)
+```
 
