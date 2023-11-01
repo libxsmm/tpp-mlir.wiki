@@ -176,4 +176,7 @@ As expected, `pack-matmul` generates 3 packs (input, weight, buffer) and one unp
   %4 = tensor.empty() : tensor<8x8x32x32xf32>
   %pack_4 = tensor.pack %1 inner_dims_pos = [0, 1] inner_tiles = [32, 32] into %4 : tensor<256x256xf32> -> tensor<8x8x32x32xf32>
   %5 = linalg.generic ... ins(%pack, %pack_3 : tensor<8x4x32x32xf32>, tensor<8x4x32x32xf32>) outs(%pack_4 : tensor<8x8x32x32xf32>)
+  %unpack = tensor.unpack %5 inner_dims_pos = [0, 1] inner_tiles = [32, 32] into %1 : tensor<8x8x32x32xf32> -> tensor<256x256xf32>
+
+  // Add, Relu on original shapes 256x256 ...
 ```
