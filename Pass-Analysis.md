@@ -196,7 +196,7 @@ As expected, because the constants are splat, the "constant folding" is just a "
 ```
 The buffer allocation is also "constant folded", even if it isn't a constant per se, it's initialized with zeroes, so can be "constant reshaped":
 
-``mlir
+```mlir
     %4 = tensor.empty() : tensor<8x8x32x32xf32>
     %5 = linalg.fill ins(%cst_6 : f32) outs(%4 : tensor<8x8x32x32xf32>) -> tensor<8x8x32x32xf32>
 ```
