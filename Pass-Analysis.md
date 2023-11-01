@@ -284,7 +284,7 @@ The final pattern is:
 The reason why the zero was moved inside the loop is because we can match `zero + gemm` to `gemm_with_beta_zero`.
 The second layer is done in the same way.
 
-# Simplify Pack (again)
+## Simplify Pack (again)
 
 This second pass will "consume" the last `unpack` into the `scf.forall`, so that we write directly to the right tile instead of needing to go through the entire tensor again.
 The first layer has no unpack and its consumer (the second layer) is also packed, so nothing happens with it.
@@ -319,3 +319,32 @@ The first layer has no unpack and its consumer (the second layer) is also packed
   }
   return %5 : tensor<256x512xf32>
 ```
+
+## Lower Packs & Unpacks
+
+This basically lowers a `tensor.pack` and `tensor.unpack` into loops.
+We detect block transposes and lower them to `tensor.extract_slice` + `tensor.parallel_insert_slice` to speed up block copies.
+
+```mlir
+  // New buffer needs to be allocated
+  %0 = tensor.empty() : tensor<8x4x32x32xf32>
+
+  // Parallel loop
+  %1 = scf.forall (%arg1, %arg2) in (8, 4) shared_outs(%arg3 = %0) -> (tensor<8x4x32x32xf32>) {
+    // Block of 32x32
+    %7 = affine.apply affine_map<(d0) -> (d0 * 32)>(%arg1)
+    %8 = affine.apply affine_map<(d0) -> (d0 * 32)>(%arg2)
+
+    // Extract the 32x32 slice from %arg0[%arg1, %arg2]
+    %extracted_slice = tensor.extract_slice %arg0[%7, %8] [32, 32] [1, 1] : tensor<256x128xf32> to tensor<32x32xf32>
+
+    // Insert 32x32 slice into %arg3. NOTE: Shouldn't this be %arg3[%arg2, %arg1]?
+    scf.forall.in_parallel {
+      tensor.parallel_insert_slice %extracted_slice into %arg3[%arg1, %arg2, 0, 0] [1, 1, 32, 32] [1, 1, 1, 1] : tensor<32x32xf32> into tensor<8x4x32x32xf32>
+    }
+  }
+```
+
+This pattern will lower to `memref.copy` which is more efficient than single element copies.
+
+## One-shot-bufferize
