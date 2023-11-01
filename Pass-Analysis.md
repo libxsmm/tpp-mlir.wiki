@@ -167,6 +167,7 @@ The final GEMM allocated buffer is returned as the output.
 ## Pack Matmul
 
 As expected, `pack-matmul` generates 3 packs (input, weight, buffer) and one unpack (GEMM result) for each layer.
+Note that the packing transposes the blocks, so both matrices (A and B) are traversed horizontally for maximum pre-fetching.
 
 ```mlir
   %2 = tensor.empty() : tensor<8x4x32x32xf32>
@@ -233,4 +234,88 @@ On the GEMM-only kernel, it fuses the `unpack` with the next layer's `pack` dire
   // Next GEMM takes the packed shape %5 directly
   %10 = linalg.generic ... ins(%5, %cst : tensor<8x8x32x32xf32>, tensor<16x8x32x32xf32>) outs(%9 : tensor<8x16x32x32xf32>)
 ```
+At the end of this pass, at least for MLP-like models, the kernel code should only contain one `pack` (for the input, at the beginning) and one `unpack` (for the output, at the end, before `return`).
 
+## Tile And Fuse
+
+This pass creates `scf.forall` loops and adds the tile `linalg` ops inside. Since we're fusing GEMMs with element-wise in MLP, the "tile" operation is a BRGEMM, not a GEMM, so the final op becomes `linalg.batch_reduce_matmul` instead of just `linalg.matmul`.
+
+The final pattern is:
+
+```mlir
+  // NOTE: Because we're using splat constant, the tiling just reduces the dimensionality of the tensor
+  // On real benchmarks we use random tensors, so this becomes an `extract_slice` like the input
+  %cst = arith.constant dense<1.000000e+00> : tensor<4x32x32xf32>
+
+  // C matrix, note the `zero` was inlined in the loop
+  // BUG: The second layer is not "moved" inside, there's still a zero outside and one inside
+  %1 = tensor.empty() : tensor<8x8x32x32xf32>
+
+  // Parallel loop
+  %2 = scf.forall (%arg1, %arg2) in (8, 8) shared_outs(%arg3 = %1) -> (tensor<8x8x32x32xf32>) {
+    // C matrix tile + zero
+    %extracted_slice = tensor.extract_slice %arg3[%arg1, %arg2, 0, 0] [1, 1, 32, 32] [1, 1, 1, 1] : tensor<8x8x32x32xf32> to tensor<32x32xf32>
+    %7 = linalg.fill ins(%cst_1 : f32) outs(%extracted_slice : tensor<32x32xf32>) -> tensor<32x32xf32>
+
+    // Input tile
+    %extracted_slice_2 = tensor.extract_slice %pack[%arg1, 0, 0, 0] [1, 4, 32, 32] [1, 1, 1, 1] : tensor<8x4x32x32xf32> to tensor<4x32x32xf32>
+
+    // BRGEMM on block line x column
+    %8 = linalg.batch_reduce_matmul ins(%extracted_slice_2, %cst : tensor<4x32x32xf32>, tensor<4x32x32xf32>) outs(%7 : tensor<32x32xf32>) -> tensor<32x32xf32>
+
+    // Bias add and ReLU on 2D tile
+    %9 = linalg.generic {indexing_maps = [affine_map<(d0, d1) -> (d0, d1)>, affine_map<(d0, d1) -> (d0, d1)>], iterator_types = ["parallel", "parallel"]} ins(%cst_1 : tensor<32x32xf32>) outs(%8 : tensor<32x32xf32>) {
+    ^bb0(%in: f32, %out: f32):
+      %11 = arith.addf %in, %out : f32
+      linalg.yield %11 : f32
+    } -> tensor<32x32xf32>
+    %10 = linalg.generic {indexing_maps = [affine_map<(d0, d1) -> (d0, d1)>], iterator_types = ["parallel", "parallel"]} outs(%9 : tensor<32x32xf32>) {
+    ^bb0(%out: f32):
+      %11 = arith.maximumf %out, %cst_2 : f32
+      linalg.yield %11 : f32
+    } -> tensor<32x32xf32>
+
+    // Write back into C matrix (async)
+    scf.forall.in_parallel {
+      tensor.parallel_insert_slice %10 into %arg3[%arg1, %arg2, 0, 0] [1, 1, 32, 32] [1, 1, 1, 1] : tensor<32x32xf32> into tensor<8x8x32x32xf32>
+    }
+  }
+```
+The reason why the zero was moved inside the loop is because we can match `zero + gemm` to `gemm_with_beta_zero`.
+The second layer is done in the same way.
+
+# Simplify Pack (again)
+
+This second pass will "consume" the last `unpack` into the `scf.forall`, so that we write directly to the right tile instead of needing to go through the entire tensor again.
+The first layer has no unpack and its consumer (the second layer) is also packed, so nothing happens with it.
+
+```mlir
+  // Input packing & packed buffer allocation
+  %pack = tensor.pack %arg0 inner_dims_pos = [0, 1] inner_tiles = [32, 32] into %0 : tensor<256x128xf32> -> tensor<8x4x32x32xf32>
+  %1 = tensor.empty() : tensor<8x8x32x32xf32>
+
+  // Layer 1 (note %arg3 is still packed)
+  %2 = scf.forall (%arg1, %arg2) in (8, 8) shared_outs(%arg3 = %1) -> (tensor<8x8x32x32xf32>) {
+    // BRGEMM + ADD + RELU in a packed shape
+
+    // Parallel write into packed shape
+    scf.forall.in_parallel {
+      tensor.parallel_insert_slice %9 into %arg3[%arg1, %arg2, 0, 0] [1, 1, 32, 32] [1, 1, 1, 1] : tensor<32x32xf32> into tensor<8x8x32x32xf32>
+    }
+  }
+
+  // Final return (unpacked) BUG: Note the unnecessary whole-tensor zero
+  %3 = tensor.empty() : tensor<256x512xf32>
+  %4 = linalg.fill ins(%cst_2 : f32) outs(%3 : tensor<256x512xf32>) -> tensor<256x512xf32>
+
+  // Layer 2 (note %arg3 is now unpacked)
+  %5 = scf.forall (%arg1, %arg2) in (8, 16) shared_outs(%arg3 = %4) -> (tensor<256x512xf32>) {
+    // BRGEMM + ADD + RELU in a packed shape
+
+    // Parallel write into unpacked shape (note the equivalent dimensionality)
+    scf.forall.in_parallel {
+      tensor.parallel_insert_slice %11 into %arg3[%6, %7] [32, 32] [1, 1] : tensor<32x32xf32> into tensor<256x512xf32>
+    }
+  }
+  return %5 : tensor<256x512xf32>
+```
