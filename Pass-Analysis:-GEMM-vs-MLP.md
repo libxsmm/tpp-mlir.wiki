@@ -1,12 +1,10 @@
-# Pass Analysis
-
 This document runs a simple GEMM and MLP kernel through the compiler and shows the main passes and what do they do, and what is expected that they do.
 
 The example IR in the analysis will show MLP code. The GEMM code is assumed identical (minus add/relu) unless specified.
 
-## Input IR
+# Input IR
 
-### GEMM
+## GEMM
 
 We're looking at a simple 2-layer GEMM kernel of 256x128 -> 256x256 -> 256x512.
 
@@ -60,7 +58,7 @@ module {
 }
 ```
 
-### MLP
+## MLP
 
 We're looking at a simple 2-layer GEMM+ADD+RELU kernel of 256x128 -> 256x256 -> 256x512.
 
@@ -147,17 +145,19 @@ module {
 }
 ```
 
-## Compiler Passes
+# Compiler Passes
 
 To look at the compiler passes and their output, just pipe the IR above through:
 
 `$ ./bin/mlir-gen | ./bin/tpp-opt --default-tpp-passes --mlir-print-ir-after-all 2>&1 | less`
+
 or
+
 `$ ./bin/mlir-gen --bias --relu | ./bin/tpp-opt --default-tpp-passes --mlir-print-ir-after-all 2>&1 | less`
 
-## Analysis
+# Analysis
 
-### Input
+## Input
 
 Both models use a single input, returning a single output, all weights and biases are constants (inference).
 Each GEMM creates a new buffer (C matrix) and fills it with zeroes.
