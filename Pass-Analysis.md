@@ -164,7 +164,7 @@ Each GEMM creates a new buffer (C matrix) and fills it with zeroes.
 The MLP model reuses the same output buffer to to bias add and ReLU in-place.
 The final GEMM allocated buffer is returned as the output.
 
-### Pack Matmul
+## Pack Matmul
 
 As expected, `pack-matmul` generates 3 packs (input, weight, buffer) and one unpack (GEMM result) for each layer.
 
@@ -179,4 +179,21 @@ As expected, `pack-matmul` generates 3 packs (input, weight, buffer) and one unp
   %unpack = tensor.unpack %5 inner_dims_pos = [0, 1] inner_tiles = [32, 32] into %1 : tensor<8x8x32x32xf32> -> tensor<256x256xf32>
 
   // Add, Relu on original shapes 256x256 ...
+
+  // Original shape tensor.empty for the next layer
 ```
+
+## Constant Fold Pack
+
+As expected, because the constants are splat, the "constant folding" is just a "constant reshape", so we get:
+
+```mlir
+  // Original
+  %cst = arith.constant dense<1.000000e+00> : tensor<256x512xf32>
+
+  // Reshaped
+  %cst = arith.constant dense<1.000000e+00> : tensor<16x8x32x32xf32>
+```
+
+## Simplify Pack
+
