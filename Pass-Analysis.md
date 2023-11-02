@@ -230,15 +230,35 @@ As expected, because the constants are splat, the "constant folding" is just a "
 ```mlir
   // Original
   %cst = arith.constant dense<1.000000e+00> : tensor<256x512xf32>
+  ...
+  %3 = tensor.empty() : tensor<8x4x32x32xf32>
+  %pack_3 = tensor.pack %cst_0 outer_dims_perm = [1, 0] inner_dims_pos = [0, 1] inner_tiles = [32, 32] into %3 : tensor<128x256xf32> -> tensor<8x4x32x32xf32>
 
   // Reshaped
   %cst = arith.constant dense<1.000000e+00> : tensor<16x8x32x32xf32>
+  ...
+  // NOTE: The old packed buffer continues to exist and could be removed by the pass
+  // But following cleanups will remove it anyway
+  %3 = tensor.empty() : tensor<8x4x32x32xf32>
 ```
 The buffer allocation is also "constant folded", even if it isn't a constant per se, it's initialized with zeroes, so can be "constant reshaped":
 
 ```mlir
-    %4 = tensor.empty() : tensor<8x8x32x32xf32>
-    %5 = linalg.fill ins(%cst_6 : f32) outs(%4 : tensor<8x8x32x32xf32>) -> tensor<8x8x32x32xf32>
+  // From
+  %0 = tensor.empty() : tensor<256x256xf32>
+  %1 = linalg.fill ins(%cst_2 : f32) outs(%0 : tensor<256x256xf32>) -> tensor<256x256xf32>
+  ...
+  %4 = tensor.empty() : tensor<8x8x32x32xf32>
+  %pack_4 = tensor.pack %1 inner_dims_pos = [0, 1] inner_tiles = [32, 32] into %4 : tensor<256x256xf32> -> tensor<8x8x32x32xf32>
+
+  // To
+  // NOTE: The original unpacked tensor continues to exist, as the output of the GEMM is still unpacked into this buffer
+  // This will be simplified on the next pass (since we'll remove the `unpack`/`pack` pair)
+  %0 = tensor.empty() : tensor<256x256xf32>
+  %1 = linalg.fill ins(%cst_6 : f32) outs(%0 : tensor<256x256xf32>) -> tensor<256x256xf32>
+  ...
+  %4 = tensor.empty() : tensor<8x8x32x32xf32>
+  %5 = linalg.fill ins(%cst_6 : f32) outs(%4 : tensor<8x8x32x32xf32>) -> tensor<8x8x32x32xf32>
 ```
 
 ## Simplify Pack
