@@ -184,6 +184,45 @@ Note that the packing transposes the blocks, so both matrices (A and B) are trav
   // Original shape tensor.empty for the next layer
 ```
 
+## Propagate Pack & Unpack
+
+This pass propagates the packs/unpacks by replicating the same packing on element-wise as was done on GEMMs above.
+The result is a multiplication of `tensor.pack` and `tensor.unpack` operations across _every_ linalg op.
+However, because the `unpack` is followed by an identical `pack`, it gets simplified later.
+
+```mlir
+  // Input, weight and accumulation packing
+  %pack = tensor.pack %arg0 inner_dims_pos = [0, 1] inner_tiles = [32, 32] into %2 : tensor<256x128xf32> -> tensor<8x4x32x32xf32>
+  %pack_3 = tensor.pack %cst_0 outer_dims_perm = [1, 0] inner_dims_pos = [0, 1] inner_tiles = [32, 32] into %3 : tensor<128x256xf32> -> tensor<8x4x32x32xf32>
+  %pack_4 = tensor.pack %1 inner_dims_pos = [0, 1] inner_tiles = [32, 32] into %4 : tensor<256x256xf32> -> tensor<8x8x32x32xf32>
+
+  // GEMM
+  %5 = linalg.generic { ... } -> tensor<8x8x32x32xf32>
+
+  // Unpack
+  %unpack = tensor.unpack %5 inner_dims_pos = [0, 1] inner_tiles = [32, 32] into %1 : tensor<8x8x32x32xf32> -> tensor<256x256xf32>
+
+  // GEMM's output re-pack & bias pack
+  %pack_5 = tensor.pack %unpack inner_dims_pos = [0, 1] inner_tiles = [32, 32] into %6 : tensor<256x256xf32> -> tensor<8x8x32x32xf32>
+  %pack_6 = tensor.pack %cst_1 inner_dims_pos = [0, 1] inner_tiles = [32, 32] into %7 : tensor<256x256xf32> -> tensor<8x8x32x32xf32>
+
+  // BIAS ADD
+  %8 = linalg.generic { ... } -> tensor<8x8x32x32xf32>
+
+  // Unpack
+  %unpack_7 = tensor.unpack %8 inner_dims_pos = [0, 1] inner_tiles = [32, 32] into %1 : tensor<8x8x32x32xf32> -> tensor<256x256xf32>
+
+  // ADD's output re-pack
+  %pack_8 = tensor.pack %unpack_7 inner_dims_pos = [0, 1] inner_tiles = [32, 32] into %9 : tensor<256x256xf32> -> tensor<8x8x32x32xf32>
+
+  // RELU
+  %10 = linalg.generic { ... } -> tensor<8x8x32x32xf32>
+
+  // NOTE: RELU's output is not unpacked, and the input pack to the next layer is removed
+  // This works fine and may be a side-effect of the packing (not add the last one)
+  // But it can also be a BUG that just happens to work and isn't producing correct code
+```
+
 ## Constant Fold Pack
 
 As expected, because the constants are splat, the "constant folding" is just a "constant reshape", so we get:
