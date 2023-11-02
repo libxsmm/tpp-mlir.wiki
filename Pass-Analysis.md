@@ -147,12 +147,14 @@ module {
 
 # How to Run
 
-To look at the compiler passes and their output, just pipe the IR above through:
+To look at the compiler passes and their output, just run:
 
+GEMM:
 `$ ./bin/mlir-gen | ./bin/tpp-opt --default-tpp-passes --mlir-print-ir-after-all 2>&1 | less`
 
 or
 
+MLP:
 `$ ./bin/mlir-gen --bias --relu | ./bin/tpp-opt --default-tpp-passes --mlir-print-ir-after-all 2>&1 | less`
 
 # Analysis
