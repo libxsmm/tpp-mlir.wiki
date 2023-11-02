@@ -295,6 +295,8 @@ On the GEMM-only kernel, it fuses the `unpack` with the next layer's `pack` dire
 ```
 At the end of this pass, at least for MLP-like models, the kernel code should only contain one `pack` (for the input, at the beginning) and one `unpack` (for the output, at the end, before `return`).
 
+All of the previous unpacked constant tensors and empty buffers should have been removed too.
+
 ## Tile And Fuse
 
 This pass creates `scf.forall` loops and adds the tile `linalg` ops inside. Since we're fusing GEMMs with element-wise in MLP, the "tile" operation is a BRGEMM, not a GEMM, so the final op becomes `linalg.batch_reduce_matmul` instead of just `linalg.matmul`.
