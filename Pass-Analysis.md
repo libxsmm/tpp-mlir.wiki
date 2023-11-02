@@ -145,7 +145,7 @@ module {
 }
 ```
 
-# Compiler Passes
+# How to Run
 
 To look at the compiler passes and their output, just pipe the IR above through:
 
