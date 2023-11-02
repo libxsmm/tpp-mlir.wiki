@@ -348,3 +348,114 @@ We detect block transposes and lower them to `tensor.extract_slice` + `tensor.pa
 This pattern will lower to `memref.copy` which is more efficient than single element copies.
 
 ## One-shot-bufferize
+
+This pass (and the subsequent bufferization cleanups) convert `tensor`s to `memref`s and make sure all required buffers are allocated. The objective here is to allocate as few as possible and to reuse as much as possible.
+
+Currently, bufferization only reuses if in the same chain (in-place computation), but it would be beneficial also to reuse when the previous use is dead and the new shape is the same than the original buffer.
+
+Note, this only adds `memref.alloc`, not `memref.dealloc`, which will be added on following passes.
+
+### Constant `tensor`s become global `memref`s. Constant scalar continues as `arith.constant`.
+
+This is done as a pair of `memref.global` and `memref.get_global`:
+```mlir
+  memref.global "private" constant @__constant_32x32xf32 : memref<32x32xf32> = dense<1.000000e+00> {alignment = 64 : i64}
+  memref.global "private" constant @__constant_8x32x32xf32 : memref<8x32x32xf32> = dense<1.000000e+00> {alignment = 64 : i64}
+  memref.global "private" constant @__constant_4x32x32xf32 : memref<4x32x32xf32> = dense<1.000000e+00> {alignment = 64 : i64}
+  func.func @entry(%arg0: memref<256x128xf32>) -> memref<256x512xf32> {
+    %0 = memref.get_global @__constant_4x32x32xf32 : memref<4x32x32xf32>
+    %1 = memref.get_global @__constant_8x32x32xf32 : memref<8x32x32xf32>
+    %2 = memref.get_global @__constant_32x32xf32 : memref<32x32xf32>
+```
+
+### `tensor.empty` gets converted into `memref.alloc`
+
+Only when it can't be reused:
+```mlir
+    %alloc = memref.alloc() {alignment = 64 : i64} : memref<8x4x32x32xf32>
+```
+
+### `scf.forall` in "memory semantics" (no `shared_outs`)
+
+```mlir
+    scf.forall (%arg1, %arg2) in (8, 4) {
+      %3 = affine.apply #map(%arg1)
+      %4 = affine.apply #map(%arg2)
+      ...
+      // No more `tensor.parallel_insert_slice`, writes are done directly to the buffers
+    }
+```
+
+### `tensor.extract_slice` converts to `memref.subview`
+
+```mlir
+    scf.forall (%arg1, %arg2) in (8, 4) {
+      ...
+
+      // This is the `tensor.pack` converted into tile copies above, now very clear
+      %subview = memref.subview %arg0[%3, %4] [32, 32] [1, 1] : memref<256x128xf32> to memref<32x32xf32, strided<[128, 1], offset: ?>>
+      %subview_2 = memref.subview %alloc[%arg1, %arg2, 0, 0] [1, 1, 32, 32] [1, 1, 1, 1] : memref<8x4x32x32xf32> to memref<32x32xf32, strided<[32, 1], offset: ?>>
+      memref.copy %subview, %subview_2 : memref<32x32xf32, strided<[128, 1], offset: ?>> to memref<32x32xf32, strided<[32, 1], offset: ?>>
+    }
+```
+### Linalg ops converted to memref
+
+Now, the `outs` really means "write to that buffer":
+```mlir
+    scf.forall (%arg1, %arg2) in (8, 8) {
+      ...
+      linalg.batch_reduce_matmul ins(%subview_2, %0 : memref<4x32x32xf32, strided<[1024, 32, 1], offset: ?>>, memref<4x32x32xf32>) outs(%subview : memref<32x32xf32, strided<[32, 1], offset: ?>>)
+
+      linalg.generic {indexing_maps = [#map1, #map1], iterator_types = ["parallel", "parallel"]} ins(%2 : memref<32x32xf32>) outs(%subview : memref<32x32xf32, strided<[32, 1], offset: ?>>) {
+      ^bb0(%in: f32, %out: f32):
+        %3 = arith.addf %in, %out : f32
+        linalg.yield %3 : f32
+      }
+      ...
+    }
+```
+## Ownership based deallocation
+
+This is the pass that creates `memref.dealloc` based on ownership.
+In our example (2 layers), there are three main allocations (`%alloc`, `%alloc_0` and `%alloc_1`).
+The first (`%alloc`) is for the `tensor.pack`, is used by the first layer, and it's dead by the end of the first layer.
+The second (`%alloc_0`) is used as input to the second, but at the end of the second layer, it's dead, so it has to be deallocated.
+The third (`%alloc_1`) is returned by the function, so it's still alive after exit and cannot be deallocated.
+
+```mlir
+  func.func @entry(%arg0: memref<256x128xf32>) -> memref<256x512xf32> {
+    ...
+
+    // Layer 1
+    %alloc_0 = memref.alloc() {alignment = 64 : i64} : memref<8x8x32x32xf32>
+    scf.forall (%arg1, %arg2) in (8, 8) {
+      ...
+    }
+
+    // Layer 2
+    %alloc_1 = memref.alloc() {alignment = 64 : i64} : memref<256x512xf32>
+    // Note: redundant fill is still here
+    linalg.fill ins(%cst : f32) outs(%alloc_1 : memref<256x512xf32>)
+    scf.forall (%arg1, %arg2) in (8, 16) {
+      ...
+    }
+
+    // Return, retaining %alloc_1
+    %3 = bufferization.dealloc (%alloc, %alloc_0, %alloc_1 : memref<8x4x32x32xf32>, memref<8x8x32x32xf32>, memref<256x512xf32>) if (%true, %true, %true) retain (%alloc_1 : memref<256x512xf32>)
+    return %alloc_1 : memref<256x512xf32>
+  }
+```
+
+## Buffer deallocation simplification
+
+Converts `bufferization.dealloc` into the appropriate `memref.dealloc`:
+```mlir
+    ...
+    memref.dealloc %alloc : memref<8x4x32x32xf32>
+    memref.dealloc %alloc_0 : memref<8x8x32x32xf32>
+    return %alloc_1 : memref<256x512xf32>
+  }
+}
+```
+NOTE: The first allocation could have been freed by the end of the first layer, but since it goes through `bufferization.dealloc`, all deallocations happen at the end of the model.
+This is fine from a memory safety point of view, but larger models could unnecessarily run out of memory.
