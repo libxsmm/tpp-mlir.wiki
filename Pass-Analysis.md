@@ -411,9 +411,38 @@ Now, the `outs` really means "write to that buffer":
         %3 = arith.addf %in, %out : f32
         linalg.yield %3 : f32
       }
+
+      linalg.generic {indexing_maps = [#map1], iterator_types = ["parallel", "parallel"]} outs(%subview : memref<32x32xf32, strided<[32, 1], offset: ?>>) {
+      ^bb0(%out: f32):
+        %3 = arith.maximumf %out, %cst : f32
+        linalg.yield %3 : f32
+      }
       ...
     }
 ```
+However, there's a duplication at the end of the loop that will be cleaned up by later passes:
+```mlir
+    // New buffer (C)
+    %alloc_0 = memref.alloc() {alignment = 64 : i64} : memref<8x8x32x32xf32>
+    // Layer loop
+    scf.forall (%arg1, %arg2) in (8, 8) {
+      // C tile
+      %subview = memref.subview %alloc_0[%arg1, %arg2, 0, 0] [1, 1, 32, 32] [1, 1, 1, 1] : memref<8x8x32x32xf32> to memref<32x32xf32, strided<[32, 1], offset: ?>>
+      // C = <0>
+      linalg.fill ins(%cst : f32) outs(%subview : memref<32x32xf32, strided<[32, 1], offset: ?>>)
+      // Input
+      %subview_2 = memref.subview %alloc[%arg1, 0, 0, 0] [1, 4, 32, 32] [1, 1, 1, 1] : memref<8x4x32x32xf32> to memref<4x32x32xf32, strided<[1024, 32, 1], offset: ?>>
+      // Compute
+      linalg.batch_reduce_matmul
+      linalg.generic { arith.addf }
+      linalg.generic { arith.maximumf }
+
+      // NOTE: Redundant copy, bufferization is not smart enough, needs cleanup later
+      %subview_3 = memref.subview %alloc_0[%arg1, %arg2, 0, 0] [1, 1, 32, 32] [1, 1, 1, 1] : memref<8x8x32x32xf32> to memref<32x32xf32, strided<[32, 1], offset: ?>>
+      memref.copy %subview, %subview_3 : memref<32x32xf32, strided<[32, 1], offset: ?>> to memref<32x32xf32, strided<[32, 1], offset: ?>>
+    }
+```
+
 ## Ownership based deallocation
 
 This is the pass that creates `memref.dealloc` based on ownership.
@@ -459,3 +488,115 @@ Converts `bufferization.dealloc` into the appropriate `memref.dealloc`:
 ```
 NOTE: The first allocation could have been freed by the end of the first layer, but since it goes through `bufferization.dealloc`, all deallocations happen at the end of the model.
 This is fine from a memory safety point of view, but larger models could unnecessarily run out of memory.
+
+## Memref to XSMM
+
+This pass converts `memref` operations into XSMM calls.
+For now, this is only for the packing, where we use `memref.copy`, which gets converted to an XSMM's `identity` (copy).
+
+```mlir
+  %alloc = memref.alloc() {alignment = 64 : i64} : memref<8x4x32x32xf32>
+  scf.forall (%arg1, %arg2) in (8, 4) {
+    %3 = affine.apply affine_map<(d0) -> (d0 * 32)>(%arg1)
+    %4 = affine.apply affine_map<(d0) -> (d0 * 32)>(%arg2)
+    %subview = memref.subview %arg0[%3, %4] [32, 32] [1, 1] : memref<256x128xf32> to memref<32x32xf32, strided<[128, 1], offset: ?>>
+    %subview_2 = memref.subview %alloc[%arg1, %arg2, 0, 0] [1, 1, 32, 32] [1, 1, 1, 1] : memref<8x4x32x32xf32> to memref<32x32xf32, strided<[32, 1], offset: ?>>
+
+    // NOTE: The dispatch is the function that compiles the kernel and only needs to be run once.
+    // It will be hoisted and commoned up on a later pass
+    %5 = xsmm.unary.dispatch identity [32, 32, 128, 32] flags = (none) data_type = f32
+
+    // This is identical to `memref.copy`
+    xsmm.unary identity(data_type = f32, %5, %subview, %subview_2) : (i64, memref<32x32xf32, strided<[128, 1], offset: ?>>, memref<32x32xf32, strided<[32, 1], offset: ?>>) -> ()
+  }
+```
+
+## Linalg to XSMM
+
+This is the core transform that converts generic Linalg operations into XSMM calls.
+The previous pass only converts the packs to XSMM, this one converts everything else.
+
+```mlir
+  // Buffer 1
+  %alloc_0 = memref.alloc() {alignment = 64 : i64} : memref<8x8x32x32xf32>
+
+  // Layer 1
+  scf.forall (%arg1, %arg2) in (8, 8) {
+
+    // Tiles
+    %subview = memref.subview %alloc_0[%arg1, %arg2, 0, 0] [1, 1, 32, 32] [1, 1, 1, 1] : memref<8x8x32x32xf32> to memref<32x32xf32, strided<[32, 1], offset: ?>>
+
+    // Fill with zero -> XSMM ZERO
+    // NOTE: This can be converted to BRGEMM(BETA=0) later
+    %4 = xsmm.unary.dispatch zero [32, 32, 1, 32] flags = (bcast_scalar) data_type = f32
+    xsmm.unary zero(data_type = f32, %4, %cst, %subview) : (i64, f32, memref<32x32xf32, strided<[32, 1], offset: ?>>) -> ()
+    %subview_2 = memref.subview %alloc[%arg1, 0, 0, 0] [1, 4, 32, 32] [1, 1, 1, 1] : memref<8x4x32x32xf32> to memref<4x32x32xf32, strided<[1024, 32, 1], offset: ?>>
+
+    // BRGEMM
+    // NOTE: This can be fused into FUSED_BRGEMM(BIN=ADD, UN=RELU)
+    %5 = xsmm.brgemm.dispatch [32, 32, 32, 32, 32, 32, 1024, 1024] flags = (none) data_type = f32
+    xsmm.brgemm(data_type = f32, %5, %subview_2, %0, %subview, %c4_i64) : (i64, memref<4x32x32xf32, strided<[1024, 32, 1], offset: ?>>, memref<4x32x32xf32>, memref<32x32xf32, strided<[32, 1], offset: ?>>, i64) -> ()
+
+    // BIAS ADD
+    %6 = xsmm.binary.dispatch add [32, 32, 32, 32, 32] flags = (none) data_type = f32
+    xsmm.binary add(data_type = f32, %6, %2, %subview, %subview) : (i64, memref<32x32xf32>, memref<32x32xf32, strided<[32, 1], offset: ?>>, memref<32x32xf32, strided<[32, 1], offset: ?>>) -> ()
+
+    // RELU
+    %7 = xsmm.unary.dispatch relu [32, 32, 32, 32] flags = (none) data_type = f32
+    xsmm.unary relu(data_type = f32, %7, %subview, %subview) : (i64, memref<32x32xf32, strided<[32, 1], offset: ?>>, memref<32x32xf32, strided<[32, 1], offset: ?>>) -> ()
+  }
+```
+
+NOTE: Still all dispatches are inside the inner loop and will be hoisted and commoned up later.
+
+## Convert `scf.forall` to `scf.parallel`
+
+Since our use here means the same thing, and since the OpenMP pass only detects the latter, we need to convert to get OpenMP functionality.
+
+```mlir
+  // From
+  %alloc_0 = memref.alloc() {alignment = 64 : i64} : memref<8x8x32x32xf32>
+  scf.forall (%arg1, %arg2) in (8, 8) {
+    ...
+  }
+
+  // To
+  %alloc_0 = memref.alloc() {alignment = 64 : i64} : memref<8x8x32x32xf32>
+  scf.parallel (%arg1, %arg2) = (%c0, %c0) to (%c8, %c8) step (%c1, %c1) {
+    ...
+    scf.yield
+  }
+```
+
+## Loop Invariant Code Motion (LICM)
+
+This is the pass that hoists all loop-constant calls (our dispatches):
+
+```mlir
+  %alloc_0 = memref.alloc() {alignment = 64 : i64} : memref<8x8x32x32xf32>
+
+  // All dispatches outside of the loop now
+  %4 = xsmm.unary.dispatch zero [32, 32, 1, 32] flags = (bcast_scalar) data_type = f32
+  %5 = xsmm.brgemm.dispatch [32, 32, 32, 32, 32, 32, 1024, 1024] flags = (none) data_type = f32
+  %6 = xsmm.binary.dispatch add [32, 32, 32, 32, 32] flags = (none) data_type = f32
+  %7 = xsmm.unary.dispatch relu [32, 32, 32, 32] flags = (none) data_type = f32
+
+  // Layer 1 loop
+  scf.parallel (%arg1, %arg2) = (%c0, %c0) to (%c8, %c8) step (%c1, %c1) {
+    // C tile
+    %subview = memref.subview %alloc_0[%arg1, %arg2, 0, 0] [1, 1, 32, 32] [1, 1, 1, 1] : memref<8x8x32x32xf32> to memref<32x32xf32, strided<[32, 1], offset: ?>>
+
+    // C = <0>
+    xsmm.unary zero(data_type = f32, %4, %cst, %subview) : (i64, f32, memref<32x32xf32, strided<[32, 1], offset: ?>>) -> ()
+
+    // Input tile
+    %subview_2 = memref.subview %alloc[%arg1, 0, 0, 0] [1, 4, 32, 32] [1, 1, 1, 1] : memref<8x4x32x32xf32> to memref<4x32x32xf32, strided<[1024, 32, 1], offset: ?>>
+
+    // BRGEMM: only execution here
+    xsmm.brgemm(data_type = f32, %5, %subview_2, %0, %subview, %c4_i64) : (i64, memref<4x32x32xf32, strided<[1024, 32, 1], offset: ?>>, memref<4x32x32xf32>, memref<32x32xf32, strided<[32, 1], offset: ?>>, i64) -> ()
+    xsmm.binary add(data_type = f32, %6, %2, %subview, %subview) : (i64, memref<32x32xf32>, memref<32x32xf32, strided<[32, 1], offset: ?>>, memref<32x32xf32, strided<[32, 1], offset: ?>>) -> ()
+    xsmm.unary relu(data_type = f32, %7, %subview, %subview) : (i64, memref<32x32xf32, strided<[32, 1], offset: ?>>, memref<32x32xf32, strided<[32, 1], offset: ?>>) -> ()
+    scf.yield
+  }
+```
+
