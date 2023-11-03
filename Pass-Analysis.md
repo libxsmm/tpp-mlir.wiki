@@ -4,66 +4,10 @@ The example IR in the analysis will show MLP code. The GEMM code is assumed iden
 
 # Input IR
 
-## GEMM
-
-We're looking at a simple 2-layer GEMM kernel of 256x128 -> 256x256 -> 256x512.
-
-From the build directory, call:
-`$ ninja && ./bin/mlir-gen`
-
-This generates:
-
-```mlir
-#map = affine_map<(d0, d1, d2) -> (d0, d2)>
-#map1 = affine_map<(d0, d1, d2) -> (d2, d1)>
-#map2 = affine_map<(d0, d1, d2) -> (d0, d1)>
-module {
-  func.func @entry(%arg0: tensor<256x128xf32>) -> tensor<256x512xf32> {
-
-    // WEIGHT 1
-    %cst = arith.constant dense<1.000000e+00> : tensor<128x256xf32>
-
-    // BUFFER 1
-    %cst_0 = arith.constant 0.000000e+00 : f32
-    %0 = tensor.empty() : tensor<256x256xf32>
-    %1 = linalg.fill ins(%cst_0 : f32) outs(%0 : tensor<256x256xf32>) -> tensor<256x256xf32>
-
-    // GEMM 1
-    %2 = linalg.generic {indexing_maps = [#map, #map1, #map2], iterator_types = ["parallel", "parallel", "reduction"]} ins(%arg0, %cst : tensor<256x128xf32>, tensor<128x256xf32>) outs(%1 : tensor<256x256xf32>) {
-    ^bb0(%in: f32, %in_3: f32, %out: f32):
-      %6 = arith.mulf %in, %in_3 : f32
-      %7 = arith.addf %out, %6 : f32
-      linalg.yield %7 : f32
-    } -> tensor<256x256xf32>
-
-    // WEIGHT 2
-    %cst_1 = arith.constant dense<1.000000e+00> : tensor<256x512xf32>
-
-    // BUFFER 2
-    %cst_2 = arith.constant 0.000000e+00 : f32
-    %3 = tensor.empty() : tensor<256x512xf32>
-    %4 = linalg.fill ins(%cst_2 : f32) outs(%3 : tensor<256x512xf32>) -> tensor<256x512xf32>
-
-    // GEMM 2
-    %5 = linalg.generic {indexing_maps = [#map, #map1, #map2], iterator_types = ["parallel", "parallel", "reduction"]} ins(%2, %cst_1 : tensor<256x256xf32>, tensor<256x512xf32>) outs(%4 : tensor<256x512xf32>) {
-    ^bb0(%in: f32, %in_3: f32, %out: f32):
-      %6 = arith.mulf %in, %in_3 : f32
-      %7 = arith.addf %out, %6 : f32
-      linalg.yield %7 : f32
-    } -> tensor<256x512xf32>
-
-    // RETURN
-    return %5 : tensor<256x512xf32>
-  }
-}
-```
-
-## MLP
-
 We're looking at a simple 2-layer GEMM+ADD+RELU kernel of 256x128 -> 256x256 -> 256x512.
 
 From the build directory, call:
-`$ ninja && ./bin/mlir-gen --bias --relu`
+`$ mlir-gen --bias --relu`
 
 This generates:
 
@@ -148,20 +92,23 @@ module {
 # How to Run
 
 To look at the compiler passes and their output, just run:
+`$ ./scripts/debug/debug_all_passes.sh`
 
-GEMM:
-`$ ./bin/mlir-gen | ./bin/tpp-opt --default-tpp-passes --mlir-print-ir-after-all 2>&1 | less`
+This will generate the IR with `mlir-gen`, pipe it to `tpp-opt` through the default TPP passes, dump the IR after each pass, split the result into multiple files and compare them whenever the IR changes.
 
-or
+The default diff program is `diff`, but you can choose it (ex. `vimdiff` or `meld`).
+You can also pass on the BIN directory where the tools are.
+By default, the tool assumes it's in the git root `build/bin`.
 
-MLP:
-`$ ./bin/mlir-gen --bias --relu | ./bin/tpp-opt --default-tpp-passes --mlir-print-ir-after-all 2>&1 | less`
+`$ ./scripts/debug/debug_all_passes.sh -d meld -b /tmp/tpp-mlir-build`
+
+The script will dump the output and split the files on a temporary directory created with `mktmp` and will print it to stdout to help you look at the files directly.
 
 # Analysis
 
 ## Input
 
-Both models use a single input, returning a single output, all weights and biases are constants (inference).
+The models use a single input, returning a single output, all weights and biases are constants (inference).
 Each GEMM creates a new buffer (C matrix) and fills it with zeroes.
 The MLP model reuses the same output buffer to to bias add and ReLU in-place.
 The final GEMM allocated buffer is returned as the output.
