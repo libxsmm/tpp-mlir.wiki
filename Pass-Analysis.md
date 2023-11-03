@@ -1,6 +1,4 @@
-This document runs a simple GEMM and MLP kernel through the compiler and shows the main passes and what do they do, and what is expected that they do.
-
-The example IR in the analysis will show MLP code. The GEMM code is assumed identical (minus add/relu) unless specified.
+This document runs a simple MLP kernel through the compiler and shows the main passes and what do they do, and what is expected that they do.
 
 # Input IR
 
