@@ -563,13 +563,11 @@ Since our use here means the same thing, and since the OpenMP pass only detects 
 
 ```mlir
   // From
-  %alloc_0 = memref.alloc() {alignment = 64 : i64} : memref<8x8x32x32xf32>
   scf.forall (%arg1, %arg2) in (8, 8) {
     ...
   }
 
   // To
-  %alloc_0 = memref.alloc() {alignment = 64 : i64} : memref<8x8x32x32xf32>
   scf.parallel (%arg1, %arg2) = (%c0, %c0) to (%c8, %c8) step (%c1, %c1) {
     ...
     scf.yield
