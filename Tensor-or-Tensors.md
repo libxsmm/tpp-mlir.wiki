@@ -106,6 +106,8 @@ TODO
 
 ## Steps to have tensors are a valid element type
 
+WIP: https://github.com/rengolin/llvm-project/tree/tensor-of-tensors
+
 ### Constants
 
 * Recursive attribute parsing
