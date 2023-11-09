@@ -179,3 +179,5 @@ WIP: https://github.com/rengolin/llvm-project/tree/tensor-of-tensors
 * `linalg.fill` to have the same semantics as constant attributes above
 * `linalg.yield` to understand non-scalar types versus `linalg.generic` final return type
 * `linalg.generic` to allow non-scalar ops inside the region
+
+### More to come...
