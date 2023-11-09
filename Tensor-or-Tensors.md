@@ -162,7 +162,7 @@ Being able to annotate such representations would allow compiler passes to direc
 
 TODO
 
-## Steps to have tensors are a valid element type
+## Steps to have tensors as a valid element type
 
 WIP: https://github.com/rengolin/llvm-project/tree/tensor-of-tensors
 
@@ -176,5 +176,6 @@ WIP: https://github.com/rengolin/llvm-project/tree/tensor-of-tensors
 
 ### Linalg operations
 
-* `linalg.fill` needs to have the same semantics as constant attributes above
-* `linalg.yield` needs to understand non-scalar types versus `linalg.generic` final return type
+* `linalg.fill` to have the same semantics as constant attributes above
+* `linalg.yield` to understand non-scalar types versus `linalg.generic` final return type
+* `linalg.generic` to allow non-scalar ops inside the region
