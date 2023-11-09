@@ -8,6 +8,8 @@ This example is motivated by the [nested linalg](https://github.com/plaidml/tpp-
 
 This allows us to _tile_ a `linalg.generic` and still hold an _outer_ `linalg.generic`, which can be tiled and fused on its own, recursively. We can represent a lot of very complex patterns this way, but keeping the tiling and fusing logic simple, since they don't need to worry about the order of the outer dimensions or the dimensionality of the inner dimensions.
 
+Furthermore, it allows us to distribute _tiles_ and _lanes_ and _threads_ using nesting of layout `encoding`s. For example, one could use an outer layout to distribute the sub-tensors across different nodes, the mid layout to distribute across NUMA regions and the inner (_dense_) layout to optimize for cache and register usage, per thread.
+
 But to start the work, we need a simpler example, for instance, a perfectly nested linalg generic that is _tiled_ into a nested `linalg.generic`.
 
 Original:
@@ -99,6 +101,62 @@ Tensors of tensors:
   }
 }
 ```
+
+## Semantics
+
+### Layout Expectations
+
+The layout expectations are exactly the same as before: there isn't any.
+
+With `encoding` specifications (or future distributed / sparse attributes), one can change the expectation of a tensor.
+However, on a tensor of scalars, the encoding is all-or-nothing, ie. the entire tensor must adopt the same encoding.
+This leads to compilers splitting the tensor into multiple smaller tensors, while only the compiler _knows_ they're actually sub-tensors of the original.
+Once the IR is produced, a following compiler would have lost that semantics.
+
+With tensor of tensors, however, we can not only keep that information in IR, but we can create compiler passes that can use it for fusion.
+For example, two unrelated computations can only be fused after tiling if their iteration semantics is identical.
+If tiling produces loops, the iteration semantics can only be recovered from induction variable scalar evolution analysis, which may not be complete.
+
+With `linalg.generic` applying regions to sub-tensors, the traversal semantics is encoded in affine maps and tensor attributes and can be more easily manipulated even if the generic pass doesn't understand the underlying encoding.
+If the semantics are strongly held at the construction and verification for each encoding, then generic passes can assume two encodings are the same and therefore can be fused together.
+
+Furthermore, having those representations explicit could allow the compiler to reorder sub-tensors to match following operations, mark operations for fusions at different nesting levels, etc.
+
+### Mapping to Memrefs
+
+When mapping tensor of tensors to memrefs there are two options:
+1. Implement `memref of memrefs`
+2. Full encoding-aware lowering
+
+The first case is just a delayed version of the second, since we'll have to fully lower eventually.
+But it allows the compiler to continue running fusion passes while already in memref level.
+However, this also means memref operations need to adapt to understand the semantics of non-scalar element type.
+
+Since we'll have to implement full lowering at some point for this work to be complete, it would be quicker to adopt the second strategy first and only implement `memref of memrefs` if and when it becomes necessary.
+
+### Versus Tensors of Vectors
+
+Tensors of vectors can already be used, but there are two main hindrances:
+1. Vectors have a restricted semantics (dense, cache/register location, register semantics)
+2. It can only have scalar element types
+
+While the second restriction isn't quite a problem, the first one is, as it would not allow us to have sparse or distributed semantics, or recursive nesting.
+
+However, tensor of vectors have a clear advantage: Scalar operations (`arith`/`math`) should work on them unchanged, so the nesting is easier to achieve.
+This could be an initial implementation, to get an idea of what we need before we start changing the semantics of tensors.
+
+### Sparse Tensor
+
+As alluded above, sparsity is a concern when nesting tensors.
+However, for now, sparse tensors are restricted to the `sparse_tensor` dialect and should not be changed because of this proposal.
+If the sparse community thinks it could benefit from nesting, we can start another thread/work in that direction.
+
+### Distributed Tensors
+
+There is work on distributed data structures ([Ramba](https://github.com/Python-for-HPC/ramba), [C++ distributed arrays](https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2023/p2889r0.html), [BCL](https://dl.acm.org/doi/pdf/10.1145/3337821.3337912)) that would benefit from distributed tensor semantics.
+Many HPC applications are divided across tiles and halos with cross-dependent semantics, across different sub-graphs of the execution path.
+
+Being able to annotate such representations would allow compiler passes to directly operate on the concepts themselves on tensors rather than splitting into sub-tensors, outer loops and low level control flow.
 
 ## Tiling a Tensor of Tensor
 
