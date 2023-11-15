@@ -83,25 +83,27 @@ After inlining, shape propagation would replace all `tensor<*xf32>` to their res
   ...
 ```
 
-## Generic Types
+## As Core MLIR
+
+### Generic Types
 
 ```c++
 template < class T >
 ```
 
-## Generic Shapes
+### Generic Shapes
 
 ```c++
 template < shape S >
 ```
 
-## Generic Values
+### Generic Values
 
 ```c++
 template < bool hasBF16Support >
 ```
 
-## ConstExpr
+### ConstExpr
 
 ```mlir
 scf.const_if
@@ -110,4 +112,13 @@ scf.const_switch ?
 
 template.is_same (type, shape, value)
 template.type_switch / shape_switch / value_switch ?
+```
+
+## As a dialect
+
+We could create a set of types that verify on uncertainty but need to be converted to native or other types to be lowered.
+This can compose well with existing dialects, but will lead to verbose and perhaps confusing notation.
+It could, however, serve as an entry point to the idea.
+
+```mlir
 ```
