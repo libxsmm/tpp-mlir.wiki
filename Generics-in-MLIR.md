@@ -24,6 +24,10 @@ As a core MLIR concept, changing the language spect, we'd have:
   * Usage will need to be specialized very early to avoid impact other passes having to know about generics
   * Or we fully embrace the new "types", which comes with a high cost
 
+From now on, we only consider changing MLIR core, not to create a DSL.
+
+Furthermore, as a core MLIR concept, we can have it as part of the builtin dialect, or as a new dialect. The former is more succinct, but a lot more invasive and potentially destructive to downstream users. The latter is a lot more verbose and probably will need to duplicate a lot of other dialects' functionality to avoid verification pitfalls.
+
 ## Motivation
 
 The main motivation for this work is to be able to write _kernels_ in MLIR directly in a way that can be more generic than _fat libraries_.
