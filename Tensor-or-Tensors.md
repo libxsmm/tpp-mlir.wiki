@@ -122,6 +122,31 @@ If the semantics are strongly held at the construction and verification for each
 
 Furthermore, having those representations explicit could allow the compiler to reorder sub-tensors to match following operations, mark operations for fusions at different nesting levels, etc.
 
+### Extracting tensor element types
+
+The big question here is: what does it mean to have an _element type_ of `tensor<32x32xf32>`?
+
+In theory, tensors do NOT have a pre-defined layout, so representing a tile as a 32 by 32 tensor is perfectly fine.
+In practice, tiles are not contiguous in memory, and bufferization may assume so if it doesn't know that this is an _element type_.
+
+This document assumes reading and writing to an _element type_ of tensor type is equivalent to `tensor.extract_slice` and `tensor.insert_slice`.
+While bufferization converts them into `memref.subview` with stride information, tensor does not have such notion.
+
+This following example is not invalid, but it is undefined:
+```mlir
+func.func @some_random_func (%arg0 : tensor<4x8x32x32xf32>) { // Let's assume this is contiguous
+  // This can also be assumed to be a dense contiguous 32x32 tensor
+  %buf = tensor.empty() : tensor<32x32xf32>
+
+  // This is most certainly not contiguous in memory
+  %slice = tensor.extract_slice %arg0[%c1, %c2, 0, 0][1, 1, 32, 32][1, 1, 1, 1] : tensor<32x32xf32>
+
+  // At the tensor level, how does `@some_func` know he layout of the tensor?
+  %0 = call @some_func(%buf)   // Dense
+  %1 = call @some_func(%slice) // Strided
+}
+```
+
 ### Mapping to Memrefs
 
 When mapping tensor of tensors to memrefs there are two options:
