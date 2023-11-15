@@ -121,4 +121,47 @@ This can compose well with existing dialects, but will lead to verbose and perha
 It could, however, serve as an entry point to the idea.
 
 ```mlir
+template.any_type
+template.any_type_of<f32, bf16> ?
+
+template.any_shape
+template.any_shape_of<32x64, 32x32, 64x64> ?
+
+template.constant true : bool
+
+template.const_if
+...
+
+We'd probably also need:
+template.func
+template.call
+```
+
+The types can be used instead of native/dialect ones:
+```mlir
+// Note: tensor<64x64x T> verification will need to be bypassed or we'll need template.tensor, etc.
+template.func
+    { S : template.any_shape_of<32x64, 32x32, 64x64>, T : template.any_type_of<f32, bf16> }
+    @expand(%arg0 : tensor< S x T> ) -> tensor<64x64xT> {
+  template.const_shape_switch
+    case 64x64 {
+      return %arg0
+    case 32x64 {
+      %0 = tensor.empty : tensor<64x64xT>
+      %1 = tensor.insert_slice %arg0 into %0[0, 0][32, 64][1, 1] : ...
+      %2 = tensor.insert_slice %arg0 into %0[32, 0][32, 64][1, 1] : ...
+      return %0
+    }
+    ...
+}
+
+func.func @caller(...) {
+  %0 = tensor.empty() : tensor<32x32xf32>
+  %1 = template.call @expand(%0) -> tensor<64x64xf32> // OK
+
+  %2 = tensor.empty() : tensor<32x128xf32>
+  %3 = template.call @expand(%2) -> tensor<64x64xf32> // ERROR: Invalid shape
+
+  %4 = tensor.empty() : tensor<32x32xf16>
+  %5 = template.call @expand(%4) -> tensor<64x64xf32> // ERROR: Invalid type
 ```
