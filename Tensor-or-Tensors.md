@@ -181,7 +181,18 @@ If the sparse community thinks it could benefit from nesting, we can start anoth
 There is work on distributed data structures ([Ramba](https://github.com/Python-for-HPC/ramba), [C++ distributed arrays](https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2023/p2889r0.html), [BCL](https://dl.acm.org/doi/pdf/10.1145/3337821.3337912)) that would benefit from distributed tensor semantics.
 Many HPC applications are divided across tiles and halos with cross-dependent semantics, across different sub-graphs of the execution path.
 
+The biggest problem with distribution is that the tile size is not always the same across the same encompassing tensor.
+The most common example is when the tensor dimensions aren't evenly divided by the number of nodes, so some nodes can get a slightly larger slice.
+This means you can't have a `tensor<4x8 x tensor<32x32xf32>>` because some of them will be `tensor<32x32xf32>` while others could be `tensor<31x31xf32>`.
+
+One way to work around it is to create a layout description where the actual shape of the element type is defined by an equation:
+```mlir
+  %tiled = call @shard(%dense : tensor<128x255xf32>) : tensor<8x4 x tensor<32x(...div...mod...)xf32>
+```
+
 Being able to annotate such representations would allow compiler passes to directly operate on the concepts themselves on tensors rather than splitting into sub-tensors, outer loops and low level control flow.
+
+But this is a complex subject for separate discussion.
 
 ## Tiling a Tensor of Tensor
 
