@@ -32,7 +32,6 @@ class MultiHeadAttention(tf.Module):
     def forward(self, query, key, value):
         return self.model(query, key, value, training=False)
 
-
 T = 32
 de = 512
 dv = 64
