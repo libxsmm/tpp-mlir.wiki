@@ -317,6 +317,10 @@ Note:
 The transformations are sane as we want two-level of parallelism: heads and batch. But rewriting to named ops introduces
 collapse and expand ops which are difficult to propagate through. We decided to use the input from TensorFlow.
 
+## Optimization, high-level idea
+- Tile and fuse along the batch and the head dimension.
+- Map contractions to GEMMs by mapping the most minor m, n and k dimensions.
+
 ## Packing 
 
 Assuming we pack each `linalg.matmul` using a blocking factors of 32. The code after packing is shown below:
