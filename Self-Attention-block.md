@@ -315,7 +315,7 @@ Note:
 
 `linalg.matmul` and `linalg.batch_matmul` are emitted by IREE, see these patterns: https://github.com/openxla/iree/blob/11388b8f54620c1f960aa9eb7a8d573e3b6d1335/compiler/src/iree/compiler/InputConversion/StableHLO/StableHLOToLinalgDotProd.cpp#L274 
 The transformations are sane as we want two-level of parallelism: heads and batch. But rewriting to named ops introduces
-collapse and expand ops which are difficult to propagate through.
+collapse and expand ops which are difficult to propagate through. We decided to use the input from TensorFlow.
 
 ## Packing 
 
@@ -349,7 +349,7 @@ BM_brgemm_tpp            9632356 ns      9631671 ns      �
 needed to preserve DPS. `BM_brgemm_tpp` is a BRGEMM operation lowered using `tpp.brgemm` while `BM_mha_projection_tpp`
 is an entire projection (BRGEMM + tpp.zero as init + pack on A operand and unpack on output).
 
-## Source:
+## Additional sources:
 - https://github.com/bytedance/ByteTransformer/blob/5d41206b5cfe7b65e28a7b007bc5a486d306cae3/unit_test/python_scripts/bert_transformer_test.py#L120
 
 - ByteTransformer: A High-Performance Transformer Boosted for Variable-Length Inputs
