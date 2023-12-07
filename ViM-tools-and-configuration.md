@@ -11,6 +11,7 @@ set encoding=utf-8
 " Visual cues
 set showmode
 set showcmd
+set cursorline
 
 " Indentation, spaces not tabs
 set autoindent
@@ -29,6 +30,7 @@ set ignorecase
 set smartcase
 set incsearch
 set showmatch
+set hlsearch
 
 " File search (open tab, file search) ignore pattern
 set wildignore+=*/tmp/*,*.so,*.swp,*.zip,*.a,*.png,*.jpg,*.gif,*.o,.git,.svn
