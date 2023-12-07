@@ -170,16 +170,12 @@ map <C-F9> :BookmarkClearAll<CR>
 Allows you to run `clang-format` inside the editor.
 You need to be in edit (`i`) mode.
 
-_Note: I can't remember how I got the `clang-format.py`, some distro package I assume._
-
 ```vim
 """"""""""""""""""""""""""""""" Clang Format
 Plugin 'rhysd/vim-clang-format'
 let g:clang_format#code_style='llvm'
 map <C-K> :ClangFormat<CR>
 imap <C-K> <c-o>:ClangFormat<CR>
-"map <C-K> :py3f /usr/share/clang/clang-format.py<cr>
-"imap <C-K> <c-o>:py3f /usr/share/clang/clang-format.py<cr>
 ```
 
 ### You Complete Me
