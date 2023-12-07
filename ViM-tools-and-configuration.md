@@ -218,12 +218,8 @@ map <F4> :YcmCompleter GetType<CR>
 """"""""""""""""""""""""""""""" Others
 " Git support
 Plugin 'tpope/vim-fugitive'
-" Swap windows arround
-Plugin 'wesQ3/vim-windowswap'
 " Julia support
 Plugin 'JuliaEditorSupport/julia-vim'
-" Verona support
-Plugin 'timmyjose-projects/verona.vim'
 " Vim-tmux
 Plugin 'christoomey/vim-tmux-navigator'
 " AnsiEsc
