@@ -3,6 +3,7 @@
 * [Default-Pipeline](../Default-Pipeline)
 * [Pass-Analysis](../Pass-Analysis)
 * [Tensor-Pack-and-Unpack](../Tensor-Pack-and-Unpack)
+* [Self-Attention-block](../Self-Attention-block)
 
 ## Pages on discussions and unfinished drafts
 
