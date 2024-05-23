@@ -22,10 +22,6 @@
 
 ## Pages on development productivity
 
-Pages here are meant to help our developers to interact more efficiently with the code base.
-
-May contain relevant information for anyone working with LLVM.
-
 * [ViM-tools-and-configuration](../ViM-tools-and-configuration)
 * [Multiple-LLVM-Workspaces](../Multiple-LLVM-Workspaces)
 * [CMake-Options-for-LLVM](../CMake-Options-for-LLVM)
