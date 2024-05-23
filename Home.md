@@ -1,13 +1,13 @@
 # TPP-MLIR Wiki
 
-## Pages on design and implementation details
+## Design and implementation details
 
 * [Default-Pipeline](../Default-Pipeline)
 * [Pass-Analysis](../Pass-Analysis)
 * [Tensor-Pack-and-Unpack](../Tensor-Pack-and-Unpack)
 * [Self-Attention-block](../Self-Attention-block)
 
-## Pages on discussions and unfinished drafts
+## Discussions and unfinished drafts
 
 * [Generics-in-MLIR](../Generics-in-MLIR)
 * [Linalg-Generic-Nesting](../Linalg-Generic-Nesting)
@@ -20,7 +20,7 @@
 * [Rising-Linalg-to-TPP-on-Tensor](../Rising-Linalg-to-TPP-on-Tensor)
 * [TPP-in-destination-passing-style](../TPP-in-destination-passing-style)
 
-## Pages on development productivity
+## Development productivity
 
 * [ViM-tools-and-configuration](../ViM-tools-and-configuration)
 * [Multiple-LLVM-Workspaces](../Multiple-LLVM-Workspaces)
