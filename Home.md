@@ -1,3 +1,5 @@
+# TPP-MLIR Wiki
+
 ## Pages on design and implementation details
 
 * [Default-Pipeline](../Default-Pipeline)
