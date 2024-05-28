@@ -2,26 +2,26 @@
 
 ## Design and implementation details
 
-* [Default-Pipeline](../Default-Pipeline)
-* [Pass-Analysis](../Pass-Analysis)
-* [Tensor-Pack-and-Unpack](../Tensor-Pack-and-Unpack)
-* [Self-Attention-block](../Self-Attention-block)
+* [Default-Pipeline](./Default-Pipeline)
+* [Pass-Analysis](./Pass-Analysis)
+* [Tensor-Pack-and-Unpack](./Tensor-Pack-and-Unpack)
+* [Self-Attention-block](./Self-Attention-block)
 
 ## Discussions and unfinished drafts
 
-* [Generics-in-MLIR](../Generics-in-MLIR)
-* [Linalg-Generic-Nesting](../Linalg-Generic-Nesting)
-* [Linalg-Named-Ops](../Linalg-Named-Ops)
-* [Tensor-or-Tensors](../Tensor-or-Tensors)
+* [Generics-in-MLIR](./Generics-in-MLIR)
+* [Linalg-Generic-Nesting](./Linalg-Generic-Nesting)
+* [Linalg-Named-Ops](./Linalg-Named-Ops)
+* [Tensor-or-Tensors](./Tensor-or-Tensors)
 
 ## Outdated discussions
 
-* [More-generic-matcher-for-BRGEMM](../More-generic-matcher-for-BRGEMM)
-* [Rising-Linalg-to-TPP-on-Tensor](../Rising-Linalg-to-TPP-on-Tensor)
-* [TPP-in-destination-passing-style](../TPP-in-destination-passing-style)
+* [More-generic-matcher-for-BRGEMM](./More-generic-matcher-for-BRGEMM)
+* [Rising-Linalg-to-TPP-on-Tensor](./Rising-Linalg-to-TPP-on-Tensor)
+* [TPP-in-destination-passing-style](./TPP-in-destination-passing-style)
 
 ## Development productivity
 
-* [ViM-tools-and-configuration](../ViM-tools-and-configuration)
-* [Multiple-LLVM-Workspaces](../Multiple-LLVM-Workspaces)
-* [CMake-Options-for-LLVM](../CMake-Options-for-LLVM)
+* [ViM-tools-and-configuration](./ViM-tools-and-configuration)
+* [Multiple-LLVM-Workspaces](./Multiple-LLVM-Workspaces)
+* [CMake-Options-for-LLVM](./CMake-Options-for-LLVM)
