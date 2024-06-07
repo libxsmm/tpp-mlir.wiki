@@ -6,6 +6,7 @@
 * [Pass-Analysis](./Pass-Analysis)
 * [Tensor-Pack-and-Unpack](./Tensor-Pack-and-Unpack)
 * [Self-Attention-block](./Self-Attention-block)
+* [Intel AMX Tiling](./Intel-AMX-tile-configuration)
 
 ## Discussions and unfinished drafts
 
