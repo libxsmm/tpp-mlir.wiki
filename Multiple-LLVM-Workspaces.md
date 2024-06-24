@@ -101,6 +101,27 @@ workspace/
     └── ...
 ```
 
+# Building
+
+Once you have the work-trees, you can create a local build directory inside each one and build them independently of each other. This is very convenient, as you can edit one source and build another, then edit the other and build the one.
+
+You can also interplay this with any other project that uses LLVM. If your project builds on top of LLVM, you can install your current worktree locally (ex. `-DCMAKE_INSTALL_PREFIX=install`), then run `ninja install` and then move it to a common directory with the hash of the commit.
+
+Example:
+```sh
+// In your LLVM worktree branch build
+SHARED_INSTALL=~/install/llvm
+COMMIT=$(git rev-parse HEAD)
+ninja install
+mv install $SHARED_INSTALL/$COMMIT
+
+// In your project
+cmake ... -DMLIR_DIR=$SHARED_INSTALL/$COMMIT/lib/cmake/mlir ...
+ninja
+```
+
+This means you can build any number of LLVMs in parallel, install and develop multiple projects against different LLVM builds without conflict.
+
 # Work-cycle
 
 With multiple branches and build directories, you can keep different editors open on different branches, build one branch while continue working on another, etc.
