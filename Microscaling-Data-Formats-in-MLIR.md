@@ -5,7 +5,7 @@ https://arxiv.org/pdf/2310.10537
 ## Basic type
 
 ```mlir
-  !mx_tensor< <M' x N' x ... x ScaTy>, [<M x N x ... x SubTn>, ] x Type >
+  !mx_tensor< <M' x N' x ... x ScaTy>, <M x N x ... x SubTn>, [ ... ] x Type >
 
   // Where:
   //  * M , N , ... are the tensor dimensions (if more than one sub-tensor, must all be the same)
