@@ -1,0 +1,83 @@
+## Introduction
+
+https://arxiv.org/pdf/2310.10537
+
+## Basic type
+
+```mlir
+  !mx_tensor< <M' x N' x ... x ScaTy>, [<M x N x ... x SubTn>, ] x Type >
+
+  // Where:
+  //  * M , N , ... are the tensor dimensions (if more than one sub-tensor, must all be the same)
+  //  * M', N', ... are the scaling factor's dimensions, from a single scalar to M, N, ...
+  //    * If scaling factor is 'blocked' by factors m, n, ..., then: M' = M/m, N' = N/n, ...
+  //  * ScaTy is the element type of the scaling factor tensor
+  //  * Type is the element type of the data (int8, fp4, fp6, fp8, bf16, etc)
+  //  * SubTn is a sub-type of Type, if the data is stored separately (ex. aligned access)
+  //    * Type can be omitted if there's only one data tensor
+  //    * Needs to be present if more than one due to int/fp casts when necessary (ex. i2 + i4 -> fp6)
+```
+
+## Conversion from Tensor
+
+```mlir
+  // Constructing an MX tensor
+  %scale = tensor.empty(): !tensor<4x4xf32>
+  %data = tensor.empty() : !tensor<1024x1024xfp8>
+  %0 = mx_tensor.construct %scale, %data : !mx_tensor< <4x4xf32>, <1024x1024xfp8> >
+
+  // Destructing an MX tensor
+  %scale1, %data1 = mx_tensor.destruct %0 : !tensor<4x4xf32>, !tensor<1024x1024xfp8>
+```
+
+## Use in linear algebra
+
+```mlir
+  // Can be tiled with simple rules
+  %a = tensor.empty() : !tensor<1024x1024xbf16>
+  %b = mx_tensor.empty() : !mx_tensor< <4x4xf32>, <1024x1024xfp8> >
+  %0 = linalg.add ins(%a, %b) outs(%a) { accumulator_type = f32 } : !tensor<1024x1024xbf16>
+
+  // Tiling 32 x 32
+  %a = tensor.empty() : !tensor<1024x1024xbf16>
+  %b = mx_tensor.empty() : !mx_tensor< <4x4xf32>, <1024x1024xfp8> >
+  scf.parallel (%arg0, %arg1) : (0, 0) to (32, 32) {
+    %a0 = tensor.extract_slice %a : !tensor<32x32xbf16>
+    %b0 = mx_tensor.extract_slice %b : !mx_tensor< <1x1xf32>, <32x32xfp8> >     // This will need broadcast, since 4x4 isn't large enough
+    %0 = linalg.add ins(%a0, %b0) outs(%a0) { accumulator_type = f32 } : !tensor<32x32xbf16>
+    tensor.insert_slice %0 into %a : !tensor<32x32xbf16>
+  }
+```
+
+The broadcast on tiling for non-perfectly divisible scaling factors may be a new op or expected semantics of the `mx_tensor.extract_slice` operation. The former is simpler, but can require materialization of a larger scaling factor in shared memory. The former will need some more complex affine map, but avoids duplication.
+
+## Lowering to generics
+
+Like type casts, microscaling factors can be lowered as an operation in the generic region's body.
+
+```mlir
+  // MX type
+  %a = tensor.empty() : !tensor<1024x1024xbf16>
+  %b = mx_tensor.empty() : !mx_tensor< <4x4xf32>, <1024x1024xfp8> >
+  %0 = linalg.add ins(%a, %b) outs(%a) { accumulator_type = f32 } : !tensor<1024x1024xbf16>
+
+  // Generic
+  %0 = linalg.generic ins(%a, %b) outs(%a)
+            maps { element-wise, broadcast, element-wise }
+            iterator { parallel, parallel, parallel }
+       {
+         // Note: number of input arguments not the same as basic block arguments!
+         ^bb0(%arg0: bf16, %arg1: f32, %arg2: fp8):
+            // Accumulator cast
+            %a1 = cast %arg0 : f32
+            // MXFP cast
+            %b1 = cast %arg2 : f32
+            // MXFP scale
+            %b2 = mul %arg1, %b1 : f32
+            // Operation
+            %res = add %a1, %b2
+            // Return
+            yield %res
+      }
+      : !tensor<1024x1024xbf16>
+```
