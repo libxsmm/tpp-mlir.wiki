@@ -40,6 +40,7 @@ The last example needs special considerations. It assumed the semantics is:
 
 ## Conversion from Tensor
 
+### Default behaviour
 ```mlir
   // Constructing an MX tensor
   %scale = tensor.empty(): !tensor<4x4xf32>
@@ -49,6 +50,25 @@ The last example needs special considerations. It assumed the semantics is:
   // Destructing an MX tensor
   %scale1, %data1 = mx_tensor.destruct %0 : !tensor<4x4xf32>, !tensor<1024x1024xfp8>
 ```
+Assumes:
+* Data type remains the same
+* Single data tensor
+
+### Split/Concat behaviour
+```mlir
+  // Constructing an MX tensor from multiple data tensors
+  %scale = tensor.empty(): !tensor<4x4xf32>
+  %data0 = tensor.empty() : !tensor<1024x1024xi2>
+  %data1 = tensor.empty() : !tensor<1024x1024xi4>
+  %0 = mx_tensor.construct %scale, %data { data_type = fp6 } : !mx_tensor< <4x4xf32>, <1024x1024xi2>, <1024x1024xi4> x fp6 >
+
+  // Destructing an MX tensor into multiple data tensors
+  %scale1, %data2, %data3 = mx_tensor.destruct { data_types = [i2, i4] } %0 : !tensor<4x4xf32>, !tensor<1024x1024xi2>, !tensor<1024x1024xi4>
+```
+Assumes:
+* Two _different_ attributes: `data_type` is the _compute_ type while `data_types` are the storage types. (Naming can change)
+* If not specified, input types must match bit-width only (`2+4=6`)
+* FP cast could be implicit when compute/storage types have different _families_.
 
 ## Use in linear algebra
 
