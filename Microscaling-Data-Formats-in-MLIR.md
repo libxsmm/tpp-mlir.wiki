@@ -121,3 +121,9 @@ Like type casts, microscaling factors can be lowered as an operation in the gene
       }
       : !tensor<1024x1024xbf16>
 ```
+
+There are two ways we can do this:
+1. Change the semantics of linalg operations to cope with `mx_tensor` by knowing it's consistent of 2 or more _inner_ tensors and validate the affine map/iterator type/arguments to match.
+2. Always convert to regular tensors as part of the generalization and just lower to a generic with multiple tensors and the appropriate concat/scale logic.
+
+(1) is harder initially, but can lead to simpler tiling. We won't need to teach the `TilingInterface` to tile the tensor conversions or their relationships with the consumers. (2) is easier initially, but tiling the generics will get cumbersome quickly.
