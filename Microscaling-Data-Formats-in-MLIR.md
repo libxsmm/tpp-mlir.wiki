@@ -17,6 +17,26 @@ https://arxiv.org/pdf/2310.10537
   //    * Type can be omitted if there's only one data tensor
   //    * Needs to be present if more than one due to int/fp casts when necessary (ex. i2 + i4 -> fp6)
 ```
+### Examples
+```mlir
+  // bf16 data type, single scaling factor
+  !mx_tensor< <1x1xf32>, <1024x1024xbf16> >
+
+  // bf16 data type, tiled scaling factor
+  !mx_tensor< <4x4xf32>, <1024x1024xbf16> > // One scaling factor per 256x256 elements
+
+  // fp8 data type, column-wise scaling factor
+  !mx_tensor< <1024x1xf32>, <1024x1024xfp8> >
+
+  // fp6 data type as two tensors, column-wise tiled scaling factor (one per 32 columns)
+  !mx_tensor< <32x1xf32>, <1024x1024xi2>, <1024x1024xi4> x fp6 >
+```
+
+The last example needs special considerations. It assumed the semantics is:
+* Concat element-wise all tensors on _load_
+* Cast to the _compute_ type _before_ the operation
+* Split element-wise on _write_ (will need different pointers on memref semantics)
+* Cast to the _storage_ type _before_ write
 
 ## Conversion from Tensor
 
