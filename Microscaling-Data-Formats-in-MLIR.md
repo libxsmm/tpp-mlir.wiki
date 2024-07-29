@@ -43,8 +43,8 @@ The last example needs special considerations. It assumed the semantics is:
 ### Default behaviour
 ```mlir
   // Constructing an MX tensor
-  %scale = tensor.empty(): !tensor<4x4xf32>
-  %data = tensor.empty() : !tensor<1024x1024xfp8>
+  %scale = tensor.empty(): tensor<4x4xf32>
+  %data = tensor.empty() : tensor<1024x1024xfp8>
   %0 = mx_tensor.construct %scale, %data : mx_tensor< <4x4xf32>, <1024x1024xfp8> >
 
   // Destructing an MX tensor
