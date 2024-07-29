@@ -5,7 +5,7 @@ https://arxiv.org/pdf/2310.10537
 ## Basic type
 
 ```mlir
-  !mx_tensor< <M' x N' x ... x ScaTy>, <M x N x ... x SubTn>, [ ... ] x Type >
+  mx_tensor< <M' x N' x ... x ScaTy>, <M x N x ... x SubTn>, [ ... ] x Type >
 
   // Where:
   //  * M , N , ... are the tensor dimensions (if more than one sub-tensor, must all be the same)
@@ -20,16 +20,16 @@ https://arxiv.org/pdf/2310.10537
 ### Examples
 ```mlir
   // bf16 data type, single scaling factor
-  !mx_tensor< <1x1xf32>, <1024x1024xbf16> >
+  mx_tensor< <1x1xf32>, <1024x1024xbf16> >
 
   // bf16 data type, tiled scaling factor
-  !mx_tensor< <4x4xf32>, <1024x1024xbf16> > // One scaling factor per 256x256 elements
+  mx_tensor< <4x4xf32>, <1024x1024xbf16> > // One scaling factor per 256x256 elements
 
   // fp8 data type, column-wise scaling factor
-  !mx_tensor< <1024x1xf32>, <1024x1024xfp8> >
+  mx_tensor< <1024x1xf32>, <1024x1024xfp8> >
 
   // fp6 data type as two tensors, column-wise tiled scaling factor (one per 32 columns)
-  !mx_tensor< <32x1xf32>, <1024x1024xi2>, <1024x1024xi4> x fp6 >
+  mx_tensor< <32x1xf32>, <1024x1024xi2>, <1024x1024xi4> x fp6 >
 ```
 
 The last example needs special considerations. It assumed the semantics is:
@@ -45,10 +45,10 @@ The last example needs special considerations. It assumed the semantics is:
   // Constructing an MX tensor
   %scale = tensor.empty(): !tensor<4x4xf32>
   %data = tensor.empty() : !tensor<1024x1024xfp8>
-  %0 = mx_tensor.construct %scale, %data : !mx_tensor< <4x4xf32>, <1024x1024xfp8> >
+  %0 = mx_tensor.construct %scale, %data : mx_tensor< <4x4xf32>, <1024x1024xfp8> >
 
   // Destructing an MX tensor
-  %scale1, %data1 = mx_tensor.destruct %0 : !tensor<4x4xf32>, !tensor<1024x1024xfp8>
+  %scale1, %data1 = mx_tensor.destruct %0 : tensor<4x4xf32>, tensor<1024x1024xfp8>
 ```
 Assumes:
 * Data type remains the same
@@ -57,13 +57,13 @@ Assumes:
 ### Split/Concat behaviour
 ```mlir
   // Constructing an MX tensor from multiple data tensors
-  %scale = tensor.empty(): !tensor<4x4xf32>
-  %data0 = tensor.empty() : !tensor<1024x1024xi2>
-  %data1 = tensor.empty() : !tensor<1024x1024xi4>
-  %0 = mx_tensor.construct %scale, %data { data_type = fp6 } : !mx_tensor< <4x4xf32>, <1024x1024xi2>, <1024x1024xi4> x fp6 >
+  %scale = tensor.empty(): tensor<4x4xf32>
+  %data0 = tensor.empty() : tensor<1024x1024xi2>
+  %data1 = tensor.empty() : tensor<1024x1024xi4>
+  %0 = mx_tensor.construct %scale, %data { data_type = fp6 } : mx_tensor< <4x4xf32>, <1024x1024xi2>, <1024x1024xi4> x fp6 >
 
   // Destructing an MX tensor into multiple data tensors
-  %scale1, %data2, %data3 = mx_tensor.destruct { data_types = [i2, i4] } %0 : !tensor<4x4xf32>, !tensor<1024x1024xi2>, !tensor<1024x1024xi4>
+  %scale1, %data2, %data3 = mx_tensor.destruct { data_types = [i2, i4] } %0 : tensor<4x4xf32>, tensor<1024x1024xi2>, tensor<1024x1024xi4>
 ```
 Assumes:
 * Two _different_ attributes: `data_type` is the _compute_ type while `data_types` are the storage types. (Naming can change)
@@ -74,18 +74,18 @@ Assumes:
 
 ```mlir
   // Can be tiled with simple rules
-  %a = tensor.empty() : !tensor<1024x1024xbf16>
-  %b = mx_tensor.empty() : !mx_tensor< <4x4xf32>, <1024x1024xfp8> >
-  %0 = linalg.add ins(%a, %b) outs(%a) { accumulator_type = f32 } : !tensor<1024x1024xbf16>
+  %a = tensor.empty() : tensor<1024x1024xbf16>
+  %b = mx_tensor.empty() : mx_tensor< <4x4xf32>, <1024x1024xfp8> >
+  %0 = linalg.add ins(%a, %b) outs(%a) { accumulator_type = f32 } : tensor<1024x1024xbf16>
 
   // Tiling 32 x 32
-  %a = tensor.empty() : !tensor<1024x1024xbf16>
-  %b = mx_tensor.empty() : !mx_tensor< <4x4xf32>, <1024x1024xfp8> >
+  %a = tensor.empty() : tensor<1024x1024xbf16>
+  %b = mx_tensor.empty() : mx_tensor< <4x4xf32>, <1024x1024xfp8> >
   scf.parallel (%arg0, %arg1) : (0, 0) to (32, 32) {
-    %a0 = tensor.extract_slice %a : !tensor<32x32xbf16>
-    %b0 = mx_tensor.extract_slice %b : !mx_tensor< <1x1xf32>, <32x32xfp8> >     // This will need broadcast, since 4x4 isn't large enough
-    %0 = linalg.add ins(%a0, %b0) outs(%a0) { accumulator_type = f32 } : !tensor<32x32xbf16>
-    tensor.insert_slice %0 into %a : !tensor<32x32xbf16>
+    %a0 = tensor.extract_slice %a : tensor<32x32xbf16>
+    %b0 = mx_tensor.extract_slice %b : mx_tensor< <1x1xf32>, <32x32xfp8> >     // This will need broadcast, since 4x4 isn't large enough
+    %0 = linalg.add ins(%a0, %b0) outs(%a0) { accumulator_type = f32 } : tensor<32x32xbf16>
+    tensor.insert_slice %0 into %a : tensor<32x32xbf16>
   }
 ```
 
@@ -97,9 +97,9 @@ Like type casts, microscaling factors can be lowered as an operation in the gene
 
 ```mlir
   // MX type
-  %a = tensor.empty() : !tensor<1024x1024xbf16>
-  %b = mx_tensor.empty() : !mx_tensor< <4x4xf32>, <1024x1024xfp8> >
-  %0 = linalg.add ins(%a, %b) outs(%a) { accumulator_type = f32 } : !tensor<1024x1024xbf16>
+  %a = tensor.empty() : tensor<1024x1024xbf16>
+  %b = mx_tensor.empty() : mx_tensor< <4x4xf32>, <1024x1024xfp8> >
+  %0 = linalg.add ins(%a, %b) outs(%a) { accumulator_type = f32 } : tensor<1024x1024xbf16>
 
   // Generic
   %0 = linalg.generic ins(%a, %b) outs(%a)
@@ -119,7 +119,7 @@ Like type casts, microscaling factors can be lowered as an operation in the gene
             // Return
             yield %res
       }
-      : !tensor<1024x1024xbf16>
+      : tensor<1024x1024xbf16>
 ```
 
 There are two ways we can do this:
