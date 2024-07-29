@@ -66,15 +66,15 @@ Assumes:
   %scale = tensor.empty(): tensor<4x4xf32>
   %data0 = tensor.empty() : tensor<1024x1024xi2>
   %data1 = tensor.empty() : tensor<1024x1024xi4>
-  %0 = mx_tensor.construct %scale, %data { data_type = fp6 } : mx_tensor< <4x4xf32>, <1024x1024xi2>, <1024x1024xi4> x fp6 >
+  %0 = mx_tensor.construct %scale, %data { compute_type = fp6 } : mx_tensor< <4x4xf32>, <1024x1024xi2>, <1024x1024xi4> x fp6 >
 
   // Destructing an MX tensor into multiple data tensors
-  %scale1, %data2, %data3 = mx_tensor.destruct { data_types = [i2, i4] } %0 : tensor<4x4xf32>, tensor<1024x1024xi2>, tensor<1024x1024xi4>
+  %scale1, %data2, %data3 = mx_tensor.destruct { storage_types = [i2, i4] } %0 : tensor<4x4xf32>, tensor<1024x1024xi2>, tensor<1024x1024xi4>
 ```
 Assumes:
-* Two _different_ attributes: `data_type` is the _compute_ type while `data_types` are the storage types. (Naming can change)
-* If not specified, input types must match bit-width only (`2+4=6`)
-* FP cast could be implicit when compute/storage types have different _families_.
+* Two _different_ attributes: _compute_ type and _storage_ type.
+* If not specified, storage types must match compute type's bit-width only (`2+4=6`)
+* FP cast could be implicit when compute/storage types have different _families_. Or it could be an explicit attribute.
 
 ## Use in linear algebra
 
