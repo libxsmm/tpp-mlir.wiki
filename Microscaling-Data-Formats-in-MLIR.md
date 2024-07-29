@@ -5,7 +5,7 @@ https://arxiv.org/pdf/2310.10537
 ## Basic type
 
 ```mlir
-  mx_tensor< <M' x N' x ... x ScaTy>, <M x N x ... x SubTn>, [ ... ] x Type >
+  mx_tensor< <M' x N' x ... x ScaTy>, [ <M x N x ... x SubTn>, ... ] x Type >
 
   // Where:
   //  * M , N , ... are the tensor dimensions (if more than one sub-tensor, must all be the same)
@@ -30,6 +30,12 @@ https://arxiv.org/pdf/2310.10537
 
   // fp6 data type as two tensors, column-wise tiled scaling factor (one per 32 columns)
   mx_tensor< <32x1xf32>, <1024x1024xi2>, <1024x1024xi4> x fp6 >
+
+  // syntax variation on the form above
+  mx_tensor< <32x1xf32>, [ <1024x1024xi2>, <1024x1024xi4> ] x fp6 >
+
+  // syntax variation on the form above
+  mx_tensor< <32x1xf32>, < <1024x1024xi2> x <1024x1024xi4> x fp6 > >
 ```
 
 The last example needs special considerations. It assumed the semantics is:
