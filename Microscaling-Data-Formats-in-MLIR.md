@@ -11,7 +11,7 @@ https://arxiv.org/pdf/2310.10537
   //  * M , N , ... are the tensor dimensions (if more than one sub-tensor, must all be the same)
   //  * M', N', ... are the scaling factor's dimensions, from a single scalar to M, N, ...
   //    * If scaling factor is 'blocked' by factors m, n, ..., then: M' = M/m, N' = N/n, ...
-  //  * ScaTy is the element type of the scaling factor tensor
+  //  * ScaTy is the element type of the scaling factor tensor (usually f32)
   //  * Type is the element type of the data (int8, fp4, fp6, fp8, bf16, etc)
   //  * SubTn is a sub-type of Type, if the data is stored separately (ex. aligned access)
   //    * Type can be omitted if there's only one data tensor
