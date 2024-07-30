@@ -46,6 +46,9 @@ The last example needs special considerations. It assumed the semantics is:
 
 ## Conversion from Tensor
 
+Converts from already quantized tensors into `mx_tensor`. Some external process must have created them in their right shapes before.
+The next section has some ideas for a generic quantization process.
+
 ### Default behaviour
 ```mlir
   // Constructing an MX tensor
@@ -75,6 +78,43 @@ Assumes:
 * Two _different_ attributes: _compute_ type and _storage_ type.
 * If not specified, storage types must match compute type's bit-width only (`2+4=6`)
 * FP cast could be implicit when compute/storage types have different _families_. Or it could be an explicit attribute.
+
+## Quantization
+
+Converts a regular tensor into an `mx_tensor` by some quantization algorithm, using a specified blocking factor.
+
+### Default behaviour
+```mlir
+  // Quantize a tensor
+  %data = tensor.empty() : tensor<1024x1024xf32>
+  %0 = mx_tensor.quantize %data
+      { block_factor = [ 256, 256 ],
+        scale_type = i8,
+        compute_type = fp8, // storage_type = compute_type if unspecified
+        algorithm = { ... } // TODO: Named algorithms? Formulas? Is there a default one?
+      }
+      : mx_tensor< <4x4xi8>, <1024x1024xfp8> >
+
+  // Dequantize an MX tensor
+  %data = mx_tensor.dequantize %0 : tensor<4x4xi8>, tensor<1024x1024xfp8>
+```
+
+Dequantization should be simpler because we already have all the information we need from the `mx_tensor` type.
+It can be lowered into a `linalg.generic` with casts and multiplications.
+
+### Split/Concat behaviour
+```mlir
+  // Constructing an MX tensor from multiple data tensors
+  %data = tensor.empty() : tensor<1024x1024xf32>
+  %0 = mx_tensor.quantize %data
+      { block_factor = [ 256, 256 ],
+        scale_type = i8,
+        compute_type = fp8,
+        storage_types = [ i2, i4 ], // Must add up bit-width to compute_type
+        algorithm = { ... } // TODO: Named algorithms? Formulas? Is there a default one?
+      }
+      : mx_tensor< <4x4xi8>, <1024x1024xfp8> >
+```
 
 ## Use in linear algebra
 
