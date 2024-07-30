@@ -20,7 +20,7 @@ https://arxiv.org/pdf/2310.10537
 ### Examples
 ```mlir
   // bf16 data type, single scaling factor
-  mx_tensor< <1x1xfi8>, <1024x1024xbf16> >
+  mx_tensor< <1x1xi8>, <1024x1024xbf16> >
 
   // bf16 data type, tiled scaling factor (different type)
   mx_tensor< <4x4xf16>, <1024x1024xbf16> > // One scaling factor per 256x256 elements
