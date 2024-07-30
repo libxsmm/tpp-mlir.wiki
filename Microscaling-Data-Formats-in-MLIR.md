@@ -113,7 +113,7 @@ It can be lowered into a `linalg.generic` with casts and multiplications.
         storage_types = [ i2, i4 ], // Must add up bit-width to compute_type
         algorithm = { ... } // TODO: Named algorithms? Formulas? Is there a default one?
       }
-      : mx_tensor< <4x4xi8>, <1024x1024xfp8> >
+      : mx_tensor< <4x4xi8>, <1024x1024xi2>, <1024x1024xi4> x fp6 >
 ```
 
 ## Use in linear algebra
