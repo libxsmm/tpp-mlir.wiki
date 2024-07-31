@@ -100,10 +100,4 @@ The problem with pattern matchers and _lowering semantics too early_ is the main
 
 ## Deal with convolutions
 
-Convolutions are not just contractions, they perform _stencil-like_ operations in non linear ways. For example, you can have different strides or padding, you can apply the filter width-wise or depth-wise, etc.
-
-Encoding all that logic in generic named ops would make the work of a pattern matcher much harder. And since most hardware that implement convolutions already have some efficient algorithm for a _kernel_ and their libraries know how to shard across threads, generalizing a convolution becomes a numeric validation exercise, not a compiler optimization effort.
-
-There is an idea to treat convolutions like stencils and apply HPC techniques to them for distribution and optimization, but with the variation in hardware optimizations we see today, any such attempt would be met with disastrous performance compared to fine-tuned libraries.
-
-So we recommend we don't change them for now.
+We recommend we don't change them for now. This is a huge can of worms that we don't need to touch.
