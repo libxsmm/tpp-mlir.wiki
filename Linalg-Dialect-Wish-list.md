@@ -77,6 +77,15 @@ The third one risks never completing. Designing a `contract` op is much more com
 
 ## Contract operation
 
+This will have its own separate document, as it's a huge proposal, but here are the headlines:
+* The idea is to implement a `contract` operation that performs an _Einstein summation_ (einsum).
+* Examples in [NumPy](https://numpy.org/doc/stable/reference/generated/numpy.einsum.html) and [PyTorch](https://pytorch.org/docs/stable/generated/torch.einsum.html).
+* Represents element-wise, inner/outer product, transposes, broadcasts, reductions. It's a catch-all operation for summation.
+* Not explicit on order of execution, especially as the number of dims increases, on multiple reductions, etc.
+* Complex einsums can be decomposed into a tree of simpler ones (which can be efficiently implemented in hardware), but finding an optimal tree is a very hard problem.
+
+For linalg, we really should not aim for the whole semantics, and restrict ourselves to some core usages: Matrix/vector multiply and accumulate over non-standard dimensions. Standard matrix multiplications can still be represented by their own operations and make the life of pattern matchers easier.
+
 # Later issues
 
 ## Convert matmul variants to contraction
@@ -84,6 +93,8 @@ The third one risks never completing. Designing a `contract` op is much more com
 If we don't select the long way round above, we should eventually just _alias_ matmul operations to the new `contract` operation.
 
 If the `contract` op is truly generic, then mapping all matmul operations to contractions should be a trivial exercise.
+
+However, keeping the aliases for as long as possible allow pattern matchers to match against `matmul` and not its more complicated einsum representation.
 
 ## Deal with convolutions
 
