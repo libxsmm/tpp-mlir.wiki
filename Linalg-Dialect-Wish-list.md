@@ -31,7 +31,7 @@ The second way is just syntactic sugar for affine maps, there is no change in se
 
 ## Case for affine maps
 
-The two solutions above have one thing in common: affine maps.
+The two issues above have one solution in common: affine maps.
 
 If we allow ops to have their affine maps changed by an _optional_ attribute, we just need to change the parser/printer. Verification will still check that the affine maps is consistent, generalization will still use that affine map to lower to generics, etc.
 
