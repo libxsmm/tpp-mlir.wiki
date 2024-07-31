@@ -60,7 +60,7 @@ OpDSL forced us to create multiple variants of matmuls, one per transpose:
 * [batch_matmul_transpose_a](https://mlir.llvm.org/docs/Dialects/Linalg/#linalgbatch_matmul_transpose_a-linalgbatchmatmultransposeaop)
 * [batch_matmul_transpose_b](https://mlir.llvm.org/docs/Dialects/Linalg/#linalgbatch_matmul_transpose_b-linalgbatchmatmultransposebop)
 
-Now we need to create transposed versions of `batch_reduce_matmul`, which have 3D inputs, so 3 transpose types per operand, resulting in 6 variations. This will not scale.
+Now we need to create transposed versions of `batch_reduce_matmul`, which have 3D inputs, so 3 transpose types per operand, resulting in 6 variations, without combining A and B transposes. This will not scale.
 
 The solution is to use the _explicit transpose_ mechanism above on matmuls. The issue is that those operations are heavily used in pattern matching, upstream and downstream.
 
@@ -81,4 +81,16 @@ The third one risks never completing. Designing a `contract` op is much more com
 
 ## Convert matmul variants to contraction
 
+If we don't select the long way round above, we should eventually just _alias_ matmul operations to the new `contract` operation.
+
+If the `contract` op is truly generic, then mapping all matmul operations to contractions should be a trivial exercise.
+
 ## Deal with convolutions
+
+Convolutions are not just contractions, they perform _stencil-like_ operations in non linear ways. For example, you can have different strides or padding, you can apply the filter width-wise or depth-wise, etc.
+
+Encoding all that logic in generic named ops would make the work of a pattern matcher much harder. And since most hardware that implement convolutions already have some efficient algorithm for a _kernel_ and their libraries know how to shard across threads, generalizing a convolution becomes a numeric validation exercise, not a compiler optimization effort.
+
+There is an idea to treat convolutions like stencils and apply HPC techniques to them for distribution and optimization, but with the variation in hardware optimizations we see today, any such attempt would be met with disastrous performance compared to fine-tuned libraries.
+
+So we recommend we don't change them for now.
