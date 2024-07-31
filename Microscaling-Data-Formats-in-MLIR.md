@@ -57,7 +57,7 @@ The next section has some ideas for a generic quantization process.
   %0 = mx_tensor.construct %scale, %data : mx_tensor< <4x4xi8>, <1024x1024xfp8> >
 
   // Destructing an MX tensor
-  %scale1, %data1 = mx_tensor.destruct %0 : tensor<4x4xi8>, tensor<1024x1024xfp8>
+  %scale1, %data1 = mx_tensor.deconstruct %0 : tensor<4x4xi8>, tensor<1024x1024xfp8>
 ```
 Assumes:
 * Data type remains the same
@@ -72,7 +72,7 @@ Assumes:
   %0 = mx_tensor.construct %scale, %data { compute_type = fp6 } : mx_tensor< <4x4xi8>, <1024x1024xi2>, <1024x1024xi4> x fp6 >
 
   // Destructing an MX tensor into multiple data tensors
-  %scale1, %data2, %data3 = mx_tensor.destruct { storage_types = [i2, i4] } %0 : tensor<4x4xi8>, tensor<1024x1024xi2>, tensor<1024x1024xi4>
+  %scale1, %data2, %data3 = mx_tensor.deconstruct { storage_types = [i2, i4] } %0 : tensor<4x4xi8>, tensor<1024x1024xi2>, tensor<1024x1024xi4>
 ```
 Assumes:
 * Two _different_ attributes: _compute_ type and _storage_ type.
