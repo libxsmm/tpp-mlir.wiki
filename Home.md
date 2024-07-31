@@ -11,7 +11,7 @@
 
 ## Discussions and unfinished drafts
 
-* [Linalg wish-list](./Linalg-Dialect-Wish-list)
+* [Linalg Dialect Wish-list](./Linalg-Dialect-Wish-list)
 * [Generics-in-MLIR](./Generics-in-MLIR)
 * [Linalg-Generic-Nesting](./Linalg-Generic-Nesting)
 * [Linalg-Named-Ops](./Linalg-Named-Ops)
