@@ -48,3 +48,14 @@ The semantics becomes:
 
 If the input types are the same as the compute type, then the cast is a no-op. Same for outputs. Dead code elimination gets rid of that, but it's also simple to check that on the generalization / lowering process.
 
+# Important Issues
+
+## Common up matmul transpose
+
+## Contract operation
+
+# Later issues
+
+## Convert matmul variants to contraction
+
+## Deal with convolutions
