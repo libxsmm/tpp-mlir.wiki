@@ -96,6 +96,8 @@ If the `contract` op is truly generic, then mapping all matmul operations to con
 
 However, keeping the aliases for as long as possible allow pattern matchers to match against `matmul` and not its more complicated einsum representation.
 
+The problem with pattern matchers and _lowering semantics too early_ is the main reason why we propose we don't take the `contract` route off the bat, and focus on a `matmul_transpose` option for now. It's not clear how this task will fare long term. It may actually not be the right thing for the really simple operations like `matmul`.
+
 ## Deal with convolutions
 
 Convolutions are not just contractions, they perform _stencil-like_ operations in non linear ways. For example, you can have different strides or padding, you can apply the filter width-wise or depth-wise, etc.
