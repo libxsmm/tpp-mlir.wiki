@@ -7,9 +7,11 @@
 * [Tensor-Pack-and-Unpack](./Tensor-Pack-and-Unpack)
 * [Self-Attention-block](./Self-Attention-block)
 * [Intel AMX Tiling](./Intel-AMX-tile-configuration)
+* [MXFP Dialect](./Microscaling-Data-Formats-in-MLIR)
 
 ## Discussions and unfinished drafts
 
+* [Linalg wish-list](./Linalg-Dialect-Wish-list)
 * [Generics-in-MLIR](./Generics-in-MLIR)
 * [Linalg-Generic-Nesting](./Linalg-Generic-Nesting)
 * [Linalg-Named-Ops](./Linalg-Named-Ops)
