@@ -50,7 +50,30 @@ If the input types are the same as the compute type, then the cast is a no-op. S
 
 # Important Issues
 
+The issues below are important, but need to be handled with care and after the issues above have been fixed, or at least agreed and being worked on.
+
 ## Common up matmul transpose
+
+OpDSL forced us to create multiple variants of matmuls, one per transpose:
+* [matmul_transpose_a](https://mlir.llvm.org/docs/Dialects/Linalg/#linalgmatmul_transpose_a-linalgmatmultransposeaop)
+* [matmul_transpose_b](https://mlir.llvm.org/docs/Dialects/Linalg/#linalgmatmul_transpose_b-linalgmatmultransposebop)
+* [batch_matmul_transpose_a](https://mlir.llvm.org/docs/Dialects/Linalg/#linalgbatch_matmul_transpose_a-linalgbatchmatmultransposeaop)
+* [batch_matmul_transpose_b](https://mlir.llvm.org/docs/Dialects/Linalg/#linalgbatch_matmul_transpose_b-linalgbatchmatmultransposebop)
+
+Now we need to create transposed versions of `batch_reduce_matmul`, which have 3D inputs, so 3 transpose types per operand, resulting in 6 variations. This will not scale.
+
+The solution is to use the _explicit transpose_ mechanism above on matmuls. The issue is that those operations are heavily used in pattern matching, upstream and downstream.
+
+There are three ways of solving this:
+* Co-ordinate with downstream projects, assess the impact, and make a preemptive change off a branch (on both LLVM and project), then switch upstream and cascade downstream.
+* Create an alternative `matmul_transpose` op that encodes the semantics of all types of transposes, match downsteam against, remove the existing transpose variants, make `matmul_transpose` to be like a matmul without attributes, remove `matmul` and rename `matmul_transpose` to just `matmul`. Do the same with the batch/reduce variants.
+* Wait for the `contract` operation (below) to be active and useful, switch to contractions everywhere, then agree on retiring `matmul` variants to just aliases to `contract`.
+
+The first one is risky short-term. Can cause churn on downstream projects.
+
+The second one is _weird_ (using a `matmul_transpose` for simple `matmuls`) but is the shortest and safest path to success.
+
+The third one risks never completing. Designing a `contract` op is much more complex than `matmul` or even the `convolution` variants, who all have strict semantics. `contract` is as generic as it comes and needs to cater to **all** needs.
 
 ## Contract operation
 
