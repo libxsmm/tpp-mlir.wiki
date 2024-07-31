@@ -38,6 +38,8 @@ https://arxiv.org/pdf/2310.10537
   mx_tensor< <32x1xi8>, < <1024x1024xi2> x <1024x1024xi4> x fp6 > >
 ```
 
+_Note: `fpN` here is a generic N-bit float which can be any of the possible encodings. Here, just for illustration purposes._
+
 The last example needs special considerations. It assumed the semantics is:
 * Concat element-wise all tensors on _load_
 * Cast to the _compute_ type _before_ the operation
