@@ -1,6 +1,6 @@
 Main topics we need to fix in the linalg dialect.
 
-# Main Issues
+# Short Term Issues
 
 ## Explicit broadcast
 
@@ -146,7 +146,7 @@ The semantics becomes:
 
 If the input types are the same as the compute type, then the cast is a no-op. Same for outputs. Dead code elimination gets rid of that, but it's also simple to check that on the generalization / lowering process.
 
-# Important Issues
+# Near Future Issues
 
 The issues below are important, but need to be handled with care and after the issues above have been fixed, or at least agreed and being worked on.
 
