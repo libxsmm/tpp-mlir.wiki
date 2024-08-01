@@ -146,6 +146,78 @@ The semantics becomes:
 
 If the input types are the same as the compute type, then the cast is a no-op. Same for outputs. Dead code elimination gets rid of that, but it's also simple to check that on the generalization / lowering process.
 
+### Problem Statement
+
+Current linalg implicit element type cast mandates input types to be cast to the output type before computation:
+```mlir
+  // This named op:
+  %0 = linalg.matmul ins(%a, %b : tensor<16x64xbf16>, tensor<64x32xf32>) outs(%buf : tensor<16x32xi8>) : tensor<16x32xi8>
+
+  // Becomes:
+  %0 = linalg.generic ...
+       {
+         ^bb0(%in1: bf16, %in2: f32, %out: i8):
+           %cast_a = arith.fptosi %in1 : bf16 to i8
+           %cast_b = arith.fptosi %in2 : f32 to i8
+           %mul = arith.muli %cast_a, %cast_b : i8
+           %acc = arith.addi %mul, %out : i8
+           linalg.yield %acc : i8
+       }
+
+  // When what you probably want is:
+  %0 = linalg.generic ...
+       {
+         ^bb0(%in1: bf16, %in2: f32, %out: i8):
+           %cast_a = arith.extf %in1 : bf16 to f32
+           %mul = arith.mulf %cast_a, %b : f32
+           %acc = arith.addf %mul, %out : f32
+           %cast = arith.fptosi %acc : f32 to i8
+           linalg.yield %cast : i8
+       }
+```
+
+### Solutions
+
+There are too many ways to describe the various casts between inputs and outputs, so we can perhaps simplify everything to a compute type.
+
+The expected semantics is that all inputs are cast to the compute type and from the compute type to the output type:
+```mlir
+  // This named op:
+  %0 = linalg.matmul ins(%a, %b : tensor<16x64xbf16>, tensor<64x32xf32>) outs(%buf : tensor<16x32xi8>) compute_type = f32 : tensor<16x32xi8>
+
+  // Becomes exactly the expected generic above:
+  %0 = linalg.generic ...
+       {
+         ^bb0(%in1: bf16, %in2: f32, %out: i8):
+           %cast_a = arith.extf %in1 : bf16 to f32
+           // %b is already f32, we omit the cast
+           %mul = arith.mulf %cast_a, %b : f32
+           %acc = arith.addf %mul, %out : f32
+           %cast = arith.fptosi %acc : f32 to i8
+           linalg.yield %cast : i8
+       }
+```
+
+This solution helps non-explicit quantization. To represent quantization, the compiler would have to create _bubbles_ of compute on compute types surrounded by quantized types anyway, so the output type of the intermediate operations would not be quantized anyway.
+
+```mlir
+  // First dequantize
+  %0 = dequantize(%a) : tensor<...xi8> to tensor<...xf32>
+  %1 = dequantize(%b) : tensor<...xi8> to tensor<...xf32>
+  %2 = dequantize(%c) : tensor<...xi8> to tensor<...xf32>
+  %3 = dequantize(%d) : tensor<...xi8> to tensor<...xf32>
+
+  // "Bubble"
+  %4 = op1(%a, %b) : tensor<...xf32>
+  %5 = op1(%c, %4) : tensor<...xf32>
+  %6 = op1(%d, %5) : tensor<...xf32>
+
+  // Re-quantize
+  %7 = quantize(%6) : tensor<...xf32> to tensor<...xi8>
+```
+
+However, the compute type can help the compiler to create such bubbles, by knowing what the hardware expects the accumulation type to be (ex. specific registers, ops). The default behaviour of the `compute_type` is to be equals to the output type, so the behaviour does not change from current semantics.
+
 # Near Future Issues
 
 The issues below are important, but need to be handled with care and after the issues above have been fixed, or at least agreed and being worked on.
