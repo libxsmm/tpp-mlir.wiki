@@ -14,6 +14,47 @@ There are two main ways to represent (optional) explicit broadcasts:
 
 The first way is just syntactic sugar for the second, there is no change in semantics.
 
+### Problem Statement
+
+Implicit broadcast can be confusing:
+```mlir
+  // According to NumPy broadcast rules, this is an acceptable implicit broadcast
+  %add = linalg.add ins(%0 : tensor<64xf32>, %1 : tensor<16x64xf32) 
+                    outs(%buf : tensor<16x64xf32>) : tensor<16x64xf32>
+
+  // Is this a valid broadcast?
+  %add = linalg.add ins(%0 : tensor<16xf32>, %1 : tensor<16x64xf32) 
+                    outs(%buf : tensor<16x64xf32>) : tensor<16x64xf32>
+
+  // This definitely is:
+  %bcast1 = linalg.broadcast ins(%0 : tensor<16xf32>)
+                         inits(%buf : tensor<16x64xf32>) dimensions = [1] : tensor<16x64xf32>
+
+  // What about this? Which dim should be broadcast?
+  %add = linalg.add ins(%0 : tensor<16xf32>, %1 : tensor<16x16xf32) 
+                    outs(%buf : tensor<16x16xf32>) : tensor<16x16xf32>
+
+  // Explicit unitary dimension helps guide implicit, but canonicalization may reduce it
+  // Which should be still fine as it doesn't remove the inner dims, only outer ones.
+  %add = linalg.add ins(%0 : tensor<1x16xf32>, %1 : tensor<16x16xf32) 
+                    outs(%buf : tensor<16x16xf32>) : tensor<16x16xf32>
+```
+
+### Solutions
+
+Currently, `linalg.broadcast` has explicit dimensions, which help. 
+
+So we could have a similar solution:
+```mlir
+  %add = linalg.add ins(%0 : tensor<16xf32>, %1 : tensor<16x64xf32) 
+                    outs(%buf : tensor<16x64xf32>) broadcast_a = [1] : tensor<16x64xf32>
+```
+Or in its more explicit affine map syntax:
+```mlir
+  %add = linalg.add ins(%0 : tensor<16xf32>, %1 : tensor<16x64xf32) 
+                    outs(%buf : tensor<16x64xf32>) { map_a = { (d0, d1) -> (d0) } } : tensor<16x64xf32>
+```
+
 ## Explicit transpose
 
 We want explicit transpose semantics to linalg ops and not need to create [each new op](https://mlir.llvm.org/docs/Dialects/Linalg/#linalgmatmul_transpose_a-linalgmatmultransposeaop) per transpose type.
