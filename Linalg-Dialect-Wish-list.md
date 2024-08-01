@@ -47,13 +47,19 @@ Currently, `linalg.broadcast` has explicit dimensions, which help.
 So we could have a similar solution:
 ```mlir
   %add = linalg.add ins(%0 : tensor<16xf32>, %1 : tensor<16x64xf32) 
-                    outs(%buf : tensor<16x64xf32>) broadcast_a = [1] : tensor<16x64xf32>
+                    outs(%buf : tensor<16x64xf32>)
+                    broadcast_a = [1]
+                   : tensor<16x64xf32>
 ```
 Or in its more explicit affine map syntax:
 ```mlir
   %add = linalg.add ins(%0 : tensor<16xf32>, %1 : tensor<16x64xf32) 
-                    outs(%buf : tensor<16x64xf32>) { map_a = { (d0, d1) -> (d0) } } : tensor<16x64xf32>
+                    outs(%buf : tensor<16x64xf32>)
+                    { map_a = { (d0, d1) -> (d0) } }
+                    : tensor<16x64xf32>
 ```
+
+In the end, implicit broadcast rules can be represented in MLIR without attributes or affine maps, but tensor reshapes must be introduced to row vectors (`<M> -> <M,1>`) to make it explicit, and that has propagation effects throughout the graph. **We strongly suggest not encoding the transpose semantics on tensor shapes**.
 
 ## Explicit transpose
 
@@ -69,6 +75,57 @@ There are three main ways to represent (optional) explicit transposes:
 The first way is broken. We should move that to a more general approach.
 
 The second way is just syntactic sugar for affine maps, there is no change in semantics.
+
+### Problem Statement
+
+Transposes have some implicit semantics based on tensor shapes:
+```mlir
+  // This could be interpreted as a transpose: A^T + B -> C
+  // But it could also be interpreted as (A + B^T)^T -> C
+  // For element-wise, they're the same
+  %add = linalg.add ins(%0 : tensor<64x16xf32>, %1 : tensor<16x64xf32) 
+                    outs(%buf : tensor<16x64xf32>) : tensor<16x64xf32>
+
+  // This can be interpreted as a transpose: A^T x B -> C
+  // If this was A x B^T, the resulting type would be <16x16xf32>
+  %mm = linalg.matmul ins(%0 : tensor<16x64xf32>, %1 : tensor<16x64xf32)
+                    outs(%buf : tensor<64x64xf32>) : tensor<64x64xf32>
+```
+
+But we have the same problem above, when the dimensions are identical:
+```mlir
+  // If we want to transpose either A or B, there's no way to represent that in shapes
+  %add = linalg.add ins(%0 : tensor<64x64xf32>, %1 : tensor<64x64xf32) 
+                    outs(%buf : tensor<64x64xf32>) : tensor<64x64xf32>
+
+  // Nor here...
+  %mm = linalg.matmul ins(%0 : tensor<64x64xf32>, %1 : tensor<64x64xf32)
+                    outs(%buf : tensor<64x64xf32>) : tensor<64x64xf32>
+
+  // This is ambiguous
+  %add = linalg.add ins(%0 : tensor<64x32x64xf32>, %1 : tensor<32x64x64xf32) 
+                    outs(%buf : tensor<64x64x32xf32>) : tensor<64x64x32xf32>
+```
+
+### Solutions
+
+Currently, `linalg.transpose` has explicit permutations, which help. 
+
+So we could have a similar solution:
+```mlir
+  %add = linalg.add ins(%0 : tensor<64x32x64xf32>, %1 : tensor<32x64x64xf32) 
+                    outs(%buf : tensor<64x64x32xf32>)
+                    permuation_a = [0, 2, 1], permuation_b = [1, 2, 0]
+                    : tensor<64x64x32xf32>
+```
+Or in its more explicit affine map syntax:
+```mlir
+  %add = linalg.add ins(%0 : tensor<64x32x64xf32>, %1 : tensor<32x64x64xf32) 
+                    outs(%buf : tensor<64x64x32xf32>)
+                    map_a = { (d0, d1, d2) -> (d0, d2, d1) },
+                    map_b = { (d0, d1, d2) -> (d1, d2, d0) }
+                    : tensor<64x64x32xf32>
+```
 
 ## Case for affine maps
 
