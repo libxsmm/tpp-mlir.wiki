@@ -146,6 +146,8 @@ The semantics becomes:
 
 If the input types are the same as the compute type, then the cast is a no-op. Same for outputs. Dead code elimination gets rid of that, but it's also simple to check that on the generalization / lowering process.
 
+The default behaviour of the `compute_type` is to be equals to the output type, so if the attribute is omitted, the behaviour does not change from current semantics.
+
 ### Problem Statement
 
 Current linalg implicit element type cast mandates input types to be cast to the output type before computation:
@@ -216,7 +218,7 @@ This solution helps non-explicit quantization. To represent quantization, the co
   %7 = quantize(%6) : tensor<...xf32> to tensor<...xi8>
 ```
 
-However, the compute type can help the compiler to create such bubbles, by knowing what the hardware expects the accumulation type to be (ex. specific registers, ops). The default behaviour of the `compute_type` is to be equals to the output type, so the behaviour does not change from current semantics.
+However, the compute type can help the compiler to create such bubbles, by knowing what the hardware expects the accumulation type to be (ex. specific registers, ops). One could, for example, use that information to _propagate_ the compute type across storage type boundaries and, using hardware-specific operations on higher-precision accumulators, construct those quantization groups.
 
 ## Common up matmul transpose
 
