@@ -268,6 +268,20 @@ However, keeping the aliases for as long as possible allow pattern matchers to m
 
 The problem with pattern matchers and _lowering semantics too early_ is the main reason why we propose we don't take the `contract` route off the bat, and focus on a `matmul_transpose` option for now. It's not clear how this task will fare long term. It may actually not be the right thing for the really simple operations like `matmul`.
 
+## Grouping
+
+Adding a grouping op can help heuristics searches with cost models to find optimal fusion opportunities for complex graphs. The search would use simple insert/extract/reorder transformations on an arbitrary nest of groupings until optimal tiling opportunities within groups and minimal communication across groups is achieved.
+
+This work requires:
+* Strong semantics guarantees and flexibility on the operations, so we can create non-destructive rules to reorder or move across sub-groups. Named ops make this a much easier job.
+* A complete set of transforms that allows us to safely move operations inside and outside of groups, reordering the IR (while keeping SSA semantics), etc.
+* A robust cost model, taking advantage of an extensive target description, in which to analyse the state and return a value to the search.
+* An heuristic search algorithm, with set budgets and targets, which to drive the IR through the transformations and cost analysis, towards a local minimum.
+
+Optional outcomes would be:
+* Early transformations can leave information in the target descriptor for later transformations to use, for the things the IR can't represent well.
+* Early transformations can "ask" later ones "what would you do if I did this?", in a way to have separate high/low-level cost models querying each other for more optimal code-gen.
+
 ## Deal with convolutions
 
 We recommend we don't change them for now. This is a huge can of worms that we don't need to touch.
