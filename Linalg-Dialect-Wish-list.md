@@ -218,10 +218,6 @@ This solution helps non-explicit quantization. To represent quantization, the co
 
 However, the compute type can help the compiler to create such bubbles, by knowing what the hardware expects the accumulation type to be (ex. specific registers, ops). The default behaviour of the `compute_type` is to be equals to the output type, so the behaviour does not change from current semantics.
 
-# Near Future Issues
-
-The issues below are important, but need to be handled with care and after the issues above have been fixed, or at least agreed and being worked on.
-
 ## Common up matmul transpose
 
 OpDSL forced us to create multiple variants of matmuls, one per transpose:
@@ -234,16 +230,23 @@ Now we need to create transposed versions of `batch_reduce_matmul`, which have 3
 
 The solution is to use the _explicit transpose_ mechanism above on matmuls. The issue is that those operations are heavily used in pattern matching, upstream and downstream.
 
-There are three ways of solving this:
-* Co-ordinate with downstream projects, assess the impact, and make a preemptive change off a branch (on both LLVM and project), then switch upstream and cascade downstream.
-* Create an alternative `matmul_transpose` op that encodes the semantics of all types of transposes, match downsteam against, remove the existing transpose variants, make `matmul_transpose` to be like a matmul without attributes, remove `matmul` and rename `matmul_transpose` to just `matmul`. Do the same with the batch/reduce variants.
-* Wait for the `contract` operation (below) to be active and useful, switch to contractions everywhere, then agree on retiring `matmul` variants to just aliases to `contract`.
+There are four ways of solving this:
+1. Find a way to add transpose semantics to the existing `matmul` operation, slowly replace usage downstream and eventually close the transpose variants.
+2. Create an alternative `matmul_transpose` op that encodes the semantics of all types of transposes, match downsteam against, remove the existing transpose variants, make `matmul_transpose` to be like a matmul without attributes, remove `matmul` and rename `matmul_transpose` to just `matmul`. Do the same with the batch/reduce variants.
+3. Co-ordinate with downstream projects, assess the impact, and make a preemptive change off a branch (on both LLVM and project), then switch upstream and cascade downstream.
+4. Wait for the `contract` operation (below) to be active and useful, switch to contractions everywhere, then agree on retiring `matmul` variants to just aliases to `contract`.
 
-The first one is risky short-term. Can cause churn on downstream projects.
+The first one is the least problematic one, but it does expand opDSL usage. So, it should only be considered if we can find a way without having to change opDSL itself.
 
-The second one is _weird_ (using a `matmul_transpose` for simple `matmuls`) but is the shortest and safest path to success.
+The second one is _weird_ (using a `matmul_transpose` for simple `matmuls`) but is the shortest and safest path to success if the first does not work.
 
-The third one risks never completing. Designing a `contract` op is much more complex than `matmul` or even the `convolution` variants, who all have strict semantics. `contract` is as generic as it comes and needs to cater to **all** needs.
+The third one can cause a lot of churn downstream and is best to avoid this one.
+
+The forth one risks never completing. Designing a `contract` op is much more complex than `matmul` or even the `convolution` variants, who all have strict semantics. `contract` is as generic as it comes and needs to cater to **all** needs.
+
+# Near Future Issues
+
+The issues below are important, but need to be handled with care and after the issues above have been fixed, or at least agreed and being worked on.
 
 ## Contract operation
 
