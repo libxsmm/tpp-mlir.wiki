@@ -59,7 +59,7 @@ Or in its more explicit affine map syntax:
                     : tensor<16x64xf32>
 ```
 
-In the end, implicit broadcast rules can be represented in MLIR without attributes or affine maps, but tensor reshapes must be introduced to row vectors (`<M> -> <M,1>`) to make it explicit, and that has propagation effects throughout the graph. **We strongly suggest not encoding the transpose semantics on tensor shapes**.
+In the end, implicit broadcast rules can be represented in MLIR without attributes or affine maps, but tensor reshapes must be introduced to row vectors (`<M> -> <M,1>`) to make it explicit, and that has propagation effects throughout the graph.
 
 ## Explicit transpose
 
