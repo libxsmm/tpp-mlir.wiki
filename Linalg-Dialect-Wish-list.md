@@ -276,11 +276,7 @@ This will have its own separate document, as it's a huge proposal, but here are 
 
 For linalg, we really should not aim for the whole semantics, and restrict ourselves to some core usages: Matrix/vector multiply and accumulate over non-standard dimensions. Standard matrix multiplications can still be represented by their own operations and make the life of pattern matchers easier.
 
-## Convert matmul variants to contraction
-
-We could eventually just _alias_ matmul operations to the new `contract` operation.
-
-If the `contract` op is truly generic, then mapping all matmul operations to contractions should be a trivial exercise.
+We could eventually just _alias_ matmul operations to the new `contract` operation. If the `contract` op is truly generic, then mapping all matmul operations to contractions should be a trivial exercise.
 
 However, keeping the aliases for as long as possible allow pattern matchers to match against `matmul` and not its more complicated einsum representation.
 
