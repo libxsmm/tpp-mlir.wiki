@@ -137,7 +137,7 @@ If we allow ops to have their affine maps changed by an _optional_ attribute, we
 
 Current linalg semantics of some ops is to cast the input types to the output type _before_ performing the computation. This works when the output type is larger than the input, but not the other way around.
 
-Encoding cast semantics would be too complex, but adding a `compute_type` simplifies it completely. 
+Encoding cast semantics would be too complex, but adding a `compute_type` simplifies it considerably. 
 
 The semantics becomes:
 * All input types cast to the compute type
