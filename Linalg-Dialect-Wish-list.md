@@ -246,7 +246,7 @@ The third one can cause a lot of churn downstream and is best to avoid this one.
 
 The forth one risks never completing. Designing a `contract` op is much more complex than `matmul` or even the `convolution` variants, who all have strict semantics. `contract` is as generic as it comes and needs to cater to **all** needs.
 
-# Near Future Issues
+# Long Term Issues
 
 The issues below are important, but need to be handled with care and after the issues above have been fixed, or at least agreed and being worked on.
 ## Grouping
@@ -262,8 +262,6 @@ This work requires:
 Optional outcomes would be:
 * Early transformations can leave information in the target descriptor for later transformations to use, for the things the IR can't represent well.
 * Early transformations can "ask" later ones "what would you do if I did this?", in a way to have separate high/low-level cost models querying each other for more optimal code-gen.
-
-# Later issues
 
 ## Contract operation
 
