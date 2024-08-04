@@ -127,7 +127,7 @@ Or in its more explicit affine map syntax:
                     : tensor<64x64x32xf32>
 ```
 
-## Case for affine maps
+## Note: Case for affine maps
 
 The two issues above have one solution in common: affine maps.
 
@@ -220,7 +220,7 @@ This solution helps non-explicit quantization. To represent quantization, the co
 
 However, the compute type can help the compiler to create such bubbles, by knowing what the hardware expects the accumulation type to be (ex. specific registers, ops). One could, for example, use that information to _propagate_ the compute type across storage type boundaries and, using hardware-specific operations on higher-precision accumulators, construct those quantization groups.
 
-## Common up matmul transpose
+## Matmul transpose
 
 OpDSL forced us to create multiple variants of matmuls, one per transpose:
 * [matmul_transpose_a](https://mlir.llvm.org/docs/Dialects/Linalg/#linalgmatmul_transpose_a-linalgmatmultransposeaop)
