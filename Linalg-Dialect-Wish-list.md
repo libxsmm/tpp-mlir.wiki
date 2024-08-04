@@ -115,7 +115,7 @@ So we could have a similar solution:
 ```mlir
   %add = linalg.add ins(%0 : tensor<64x32x64xf32>, %1 : tensor<32x64x64xf32) 
                     outs(%buf : tensor<64x64x32xf32>)
-                    permuation_a = [0, 2, 1], permuation_b = [1, 2, 0]
+                    permutation_a = [0, 2, 1], permutation_b = [1, 2, 0]
                     : tensor<64x64x32xf32>
 ```
 Or in its more explicit affine map syntax:
