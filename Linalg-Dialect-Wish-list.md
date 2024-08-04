@@ -278,7 +278,7 @@ For linalg, we really should not aim for the whole semantics, and restrict ourse
 
 ## Convert matmul variants to contraction
 
-If we don't select the long way round above, we should eventually just _alias_ matmul operations to the new `contract` operation.
+We could eventually just _alias_ matmul operations to the new `contract` operation.
 
 If the `contract` op is truly generic, then mapping all matmul operations to contractions should be a trivial exercise.
 
