@@ -81,3 +81,13 @@ Here are some variations:
               ins(%a, %b: tensor<>, tensor<>)
               outs (%c: tensor<>) : tensor<>
 ```
+
+## Discussion
+
+There are three variants above that could work, we need to pick one and stick with it.
+
+1. Indexing maps are either fully _off_ (default behaviour) or fully _on_ (all maps explicit, even if all but one are changed).
+2. Indexing maps are still a list, but we have a "null element" that represents the default behaviour (purely syntactic sugar).
+3. Indexing maps are _named_ and only those that are _different_ from the default behaviour need to be explicit.
+
+Any of the three solutions _must_ still abide by the Goals and Non-Goals above.
