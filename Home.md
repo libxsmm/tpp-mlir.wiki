@@ -8,6 +8,7 @@
 * [Self-Attention-block](./Self-Attention-block)
 * [Intel AMX Tiling](./Intel-AMX-tile-configuration)
 * [MXFP Dialect](./Microscaling-Data-Formats-in-MLIR)
+* [Linalg matmul with affine maps](./Linalg-matmul-with-affine-maps)
 
 ## Discussions and unfinished drafts
 
