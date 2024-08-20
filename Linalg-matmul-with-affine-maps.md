@@ -9,9 +9,21 @@ Previous [discussion](https://discourse.llvm.org/t/rfc-linalg-opdsl-constant-lis
 
 ### Non-Goals
 
-1. To change how we use these matmul variations, including their transposed versions.
-2. To remove their transposed versions from the dialect now. (we can do it later on a different RFC).
+1. To change how we use (semantics, syntax) these matmul variations, including their transposed versions. Upstream and downstream.
+2. To remove their transposed versions from the dialect now.
 3. To replace matmul with a generic contraction operation that is far too complex to design and agree upon in the same time frame.
+
+## Practicals
+
+### OpDSL vs. Table-Gen
+
+Due to `matmul` being in opDSL and we want to move to table-gen, we must remove the definition in opDSL to be able to add it to table-gen. But this is not a change, it's just _code movement_. The old syntax and semantics still needs to be 100% identical. The way to use the ops in C++ or IR cannot change in any way or form.
+
+### Batch and Reduce Variants
+
+The syntax and semantics of the batch and reduce variants need to be identical to the base matmul op. We should discuss how it _looks like_ on matmul first (because it's easier and separates concerns), and then extend to the other two.
+
+Pushing the PR on one at a time or all three at the same time doesn't matter much, as long as we all agree on the syntax of the three variants in unison.
 
 ## Syntax
 
