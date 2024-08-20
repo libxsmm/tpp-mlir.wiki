@@ -69,13 +69,24 @@ Here are some variations:
               ins(%a, %b: tensor<>, tensor<>)
               outs (%c: tensor<>) : tensor<>
 
-  // We could try to create a _"null map"_ that means "default behaviour".
-  // This is fragile as we need a clear definition of default behaviour for all cases
+  // We could try to create a _"null map"_ that means "default behaviour". Still looks ugly.
   %0 = linalg.matmul
               indexing_maps = [ 
-                                                         <>, // m, k (default behaviour)
+                       affine_map<>,                         // m, k (default behaviour)
                        affine_map<(d0, d1, d2) -> (d1, d2)>, // n, k (transposed B)
-                                                         <>  // m, n (default behaviour)
+                       affine_map<>                          // m, n (default behaviour)
+              ]
+              ins(%a, %b: tensor<>, tensor<>)
+              outs (%c: tensor<>) : tensor<>
+
+  // This could be made look "nicer" with named maps
+  #default = affine_map<>
+  #transpose_b = affine_map<(d0, d1, d2) -> (d1, d2)>
+  %0 = linalg.matmul
+              indexing_maps = [ 
+                       #default,     // m, k (default behaviour)
+                       #transpose_b, // n, k (transposed B)
+                       #default      // m, n (default behaviour)
               ]
               ins(%a, %b: tensor<>, tensor<>)
               outs (%c: tensor<>) : tensor<>
