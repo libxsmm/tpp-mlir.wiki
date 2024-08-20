@@ -29,7 +29,7 @@ Pushing the PR on one at a time or all three at the same time doesn't matter muc
 
 As discussed in the [RFC](https://discourse.llvm.org/t/rfc-linalg-opdsl-constant-list-attribute-definition/80149), the [document](./Linalg-Dialect-Wish-list) we wrote and again on the [PR](https://github.com/llvm/llvm-project/pull/104783), we should use affine maps for both transpose and broadcast.
 
-Here are some variations:
+### Baseline
 
 ```mlir
   // No maps still _must_ continue to work
@@ -37,7 +37,11 @@ Here are some variations:
   %0 = linalg.matmul
               ins(%a, %b: tensor<>, tensor<>)
               outs (%c: tensor<>) : tensor<>
+```
 
+### Indexing Maps List
+
+```mlir
   // Fully exposed maps can still work, even if same semantics
   %0 = linalg.matmul
               indexing_maps = [
@@ -68,7 +72,11 @@ Here are some variations:
               ]
               ins(%a, %b: tensor<>, tensor<>)
               outs (%c: tensor<>) : tensor<>
+```
 
+### Null Map Idea
+
+```mlir
   // We could try to create a _"null map"_ that means "default behaviour". Still looks ugly.
   %0 = linalg.matmul
               indexing_maps = [ 
@@ -90,7 +98,11 @@ Here are some variations:
               ]
               ins(%a, %b: tensor<>, tensor<>)
               outs (%c: tensor<>) : tensor<>
+```
 
+### Named Map Idea
+
+```mlir
   // We could try naming the maps. Makes it easier to only have one "overriding" map.
   %0 = linalg.matmul
               map_b = affine_map<(d0, d1, d2) -> (d1, d2)> // n, k (transposed B)
