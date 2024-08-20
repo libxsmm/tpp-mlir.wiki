@@ -109,7 +109,7 @@ As discussed in the [RFC](https://discourse.llvm.org/t/rfc-linalg-opdsl-constant
               ins(%a, %b: tensor<>, tensor<>)
               outs (%c: tensor<>) : tensor<>
 
-  // Could be cumbersome when having multiple maps
+  // Is `a`, `b`, `c` really the best names here?
   %0 = linalg.matmul
               map_a = affine_map<(d0, d1, d2) -> (d0)>,    // m, m (broadcast column)
               map_b = affine_map<(d0, d1, d2) -> (d1, d2)> // n, k (transposed B)
