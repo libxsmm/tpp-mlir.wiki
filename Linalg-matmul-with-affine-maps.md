@@ -88,7 +88,7 @@ Here are some variations:
 
   // Could be cumbersome when having multiple maps
   %0 = linalg.matmul
-              map_a = affine_map<(d0, d1, d2) -> (d0)>,     // m, m (broadcast column)
+              map_a = affine_map<(d0, d1, d2) -> (d0)>,    // m, m (broadcast column)
               map_b = affine_map<(d0, d1, d2) -> (d1, d2)> // n, k (transposed B)
               ins(%a, %b: tensor<>, tensor<>)
               outs (%c: tensor<>) : tensor<>
