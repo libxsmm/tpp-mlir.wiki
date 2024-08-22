@@ -265,7 +265,9 @@ If we end up with a combination of explicit and DAG forms (ie. a transpose on to
 
 A `matmul` printer that notices the affine map is in a _"default configuration"_ can omit its syntax, thus converting it to a simple `matmul` without explicit maps.
 
-This is a very straight-forward way of canonicalization by construction that does not need a special pass to do so. Just iterate until all operations are in their most compact representations. This would solve the _"softmax problem"_ exposed in https://github.com/llvm/llvm-project/pull/97582.
+This is a very straight-forward way of canonicalization by construction that does not need a special pass to do so. Just iterate until all operations are in their most compact representations. It could be a configuration parameter to list a number of operations that should not be folded (for ex. `linalg.fill`) and thus finding a fixed point where they still exist when all the others have been converted to affine maps on named operations.
+
+This would solve the _"softmax problem"_ exposed in https://github.com/llvm/llvm-project/pull/97582.
 
 ## Syntax Discussion
 
