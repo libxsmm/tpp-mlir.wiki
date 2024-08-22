@@ -225,6 +225,33 @@ The batch-reduce version is similar to the batch matmul, but with an additional 
 The same restrictions for `batch_matmul` apply, and in addition:
 * There is no "batch transpose" for the C argument, since it's a 2D shape.
 
+## Form Conversion
+
+With these changes applied, there will be three ways to represent a broadcast/transpose `matmul` in linalg:
+1. `linalg.generic` with explicit maps (generic form)
+2. `linalg.matmul` with explicit maps (explicit form)
+3. Sequence of `linalg.broadcast`, `linalg.transpose`, and `linalg.matmul` with implicit maps (DAG form)
+
+### Generalization
+
+We already have passes that _"generalize"_ linalg operations from single named operations into their generic forms if the named ops represent a perfectly nested operation. These should continue to work with user-defined affine maps, except that the generic form maps will be the user defined ones. This is trivial, since for whatever syntax, the internal representation of the maps/attributes should be stored in a list of affine maps on construction.
+
+However, what is missing is the generalization from a DAG form (ex. `matmul(a, transpose(b), c)`). This requires more complex matchers which are doable, but not done yet. Even if operands come from arguments that, themselves, are consumers of transpose/broadcast operations, one can still propagate that through and pass the original (un-transposed/un-broadcasted) arguments and update the affine map.
+
+### De-generalization
+
+There is current work to de-generalize linalg forms into named operations. These currently work on a small subset of operations and do not construct a DAG or use named operations with indexing maps (because they don't exits yet). Again, it should be trivial to generate the latter case for the alternatives that are supported (may need a long if/else chain, though).
+
+Raising generics to a sequence of named operations, however, would need a matching structure that separates the semantics of affine maps and iterator types, to be able to use multiple named operations in a chain.
+
+### DAG to Explicit
+
+There is no such transform in MLIR today, but it would not be much different than the above proposals between generics and named forms.
+
+From its DAG form to explicit form is most trivial, where the transforms knows what operations maps to which affine map and just updates it on the payload operation. The complexity comes when the DAG is not a chain (ex. users outside of the chain), or when there are more than one shape altering operations as the producers of operands (ex. `matmul(transpose(broadcast(a)), transpose(b), broadcast(c))`).
+
+From the explicit to DAG form is simple for the common cases where we know what the affine map represents (given the source operations / element-wise, matmul) and map to a particular external operation. But this would need a precise mapping between the semantics of the external operations (encoded in a language reference, not just defined by its implementation).
+
 ## Discussion
 
 There are three variants above that could work, we need to pick one and stick with it.
