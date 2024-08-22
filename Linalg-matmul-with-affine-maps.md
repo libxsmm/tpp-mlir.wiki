@@ -189,7 +189,16 @@ Valid broadcast maps:
   #broadcast_batch_c = affine_map<(dB, d0, d1, d2) -> (d0, d1)>
 ```
 
+Since transpose can only occur in "matmul" dimensions, a transpose+broadcast map is just the inverse broadcast map:
 
+```mlir
+  #broadcast_col_a = affine_map<(dB, d0, d1, d2) -> (dB, d0)>
+  #broadcast_row_a = affine_map<(dB, d0, d1, d2) -> (dB, d1)>
+
+  #transpose_broadcast_col_a = affine_map<(dB, d0, d1, d2) -> (dB, d1)> // Same as row_a
+```
+
+The input type must be appropriately shaped to accept that map (so possibly extended from `<BxN>` to `<Bx1xN>`).
 
 ## Discussion
 
