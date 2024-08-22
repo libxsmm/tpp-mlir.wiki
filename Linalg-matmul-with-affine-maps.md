@@ -139,7 +139,7 @@ Currently, the assumption is that the _"outer"_ dimension is the batch dimension
               outs (%c: tensor<BxMxN>) : tensor<BxMxN>
 
 
-  // Transpose A batch matmul (note NxK on the second arg)
+  // Transpose B batch matmul (note NxK on the second arg)
   %0 = linalg.batch_matmul_transpose_b
               ins(%a, %b: tensor<BxMxK>, tensor<BxNxK>)
               outs (%c: tensor<BxMxN>) : tensor<BxMxN>
@@ -199,6 +199,31 @@ Since transpose can only occur in "matmul" dimensions, a transpose+broadcast map
 ```
 
 The input type must be appropriately shaped to accept that map (so possibly extended from `<BxN>` to `<Bx1xN>`).
+
+### Batch-Reduce Matmul
+
+The batch-reduce version is similar to the batch matmul, but with an additional reduction on the batch dimension. The same argument for restricting the affine maps to _"known configurations"_ to avoid a general contraction semantics apply.
+
+```mlir
+  // Standard batch reduce matmul
+  %0 = linalg.batch_reduce_matmul
+              ins(%a, %b: tensor<BxMxK>, tensor<BxKxN>)
+              outs (%c: tensor<MxN>) : tensor<MxN>
+
+  // Transpose A batch reduce matmul (note KxM on the first arg)
+  %0 = linalg.batch_reduce_matmul_transpose_a // Not, this op does not exist, but extrapolated from the rest
+              ins(%a, %b: tensor<BxKxM>, tensor<BxKxN>)
+              outs (%c: tensor<MxN>) : tensor<MxN>
+
+
+  // Transpose B batch reduce matmul (note NxK on the second arg)
+  %0 = linalg.batch_reduce_matmul_transpose_b // Not, this op does not exist, but extrapolated from the rest
+              ins(%a, %b: tensor<BxMxK>, tensor<BxNxK>)
+              outs (%c: tensor<BxMxN>) : tensor<BxMxN>
+```
+
+The same restrictions for `batch_matmul` apply, and in addition:
+* There is no "batch transpose" for the C argument, since it's a 2D shape.
 
 ## Discussion
 
