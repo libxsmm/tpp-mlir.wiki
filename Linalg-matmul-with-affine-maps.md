@@ -117,6 +117,80 @@ As discussed in the [RFC](https://discourse.llvm.org/t/rfc-linalg-opdsl-constant
               outs (%c: tensor<>) : tensor<>
 ```
 
+## Batch / Reduce
+
+Batched matmuls have 3D inputs and outputs, which just means the extra dimension is a _"batch"_ dimension and you just multiply the matrices one by one. Batch-Reduce matmuls do a further reduction in addition to the batch multiply, so while the inputs are still 3D, the output is a 2D _"tile"_ of that accumulation.
+
+### Batch Matmul
+
+In addition to the semantics of transpose and broadcast for `matmul`, the batch version `match_matmul` needs to agree on which one is the batch dimension of each operand.
+
+Currently, the assumption is that the _"outer"_ dimension is the batch dimension and the "transpose" variants only swap the inner dimensions.
+
+```mlir
+  // Standard batch matmul
+  %0 = linalg.batch_matmul
+              ins(%a, %b: tensor<BxMxK>, tensor<BxKxN>)
+              outs (%c: tensor<BxMxN>) : tensor<BxMxN>
+
+  // Transpose A batch matmul (note KxM on the first arg)
+  %0 = linalg.batch_matmul_transpose_a
+              ins(%a, %b: tensor<BxKxM>, tensor<BxKxN>)
+              outs (%c: tensor<BxMxN>) : tensor<BxMxN>
+
+
+  // Transpose A batch matmul (note NxK on the second arg)
+  %0 = linalg.batch_matmul_transpose_b
+              ins(%a, %b: tensor<BxMxK>, tensor<BxNxK>)
+              outs (%c: tensor<BxMxN>) : tensor<BxMxN>
+```
+
+This should be trivial to lower using affine maps:
+
+```mlir
+  // Transpose B batch matmul
+  %0 = linalg.batch_matmul
+              indexing_maps = [ 
+                       affine_map<(dB, d0, d1, d2) -> (dB, d0, d2)>, // batch, m, k
+                       affine_map<(dB, d0, d1, d2) -> (dB, d1, d2)>, // batch, n, k (transposed B)
+                       affine_map<(dB, d0, d1, d2) -> (dB, d0, d1)>  // batch, m, n
+              }
+              ins(%a, %b: tensor<BxMxK>, tensor<BxNxK>)
+              outs (%c: tensor<BxMxN>) : tensor<BxMxN>
+```
+
+But adding affine_maps may open the door for _"arbitrary"_ contraction semantics, for example, making the inner dimension the "batch" dimension and the others the "matmul" dimensions. However, this would move the semantics of the `batch_matmul` operations away into a more generic `contract` operation, and that's a non goal.
+
+So, we propose we keep the semantics of the affine map, and move to the verifier that the custom affine maps do not violate these assumptions, with errors emitted if the user-defined affine map does not match the expectations.
+
+Requirements:
+* The `dB` dim is _always_ the batch dimension, the other three are the "matmul" dimensions.
+* Transpose can only occur on "matmul" dimensions.
+* Broadcast can happen on both "batch" and "matmul" dimensions.
+
+Valid transpose maps:
+```mlir
+  #transpose_a = affine_map<(dB, d0, d1, d2) -> (dB, d2, d0)>
+  #transpose_b = affine_map<(dB, d0, d1, d2) -> (dB, d1, d2)>
+  #transpose_c = affine_map<(dB, d0, d1, d2) -> (dB, d2, d1)>
+```
+Valid broadcast maps:
+```mlir
+  #broadcast_col_a = affine_map<(dB, d0, d1, d2) -> (dB, d0)>
+  #broadcast_row_a = affine_map<(dB, d0, d1, d2) -> (dB, d1)>
+  #broadcast_batch_a = affine_map<(dB, d0, d1, d2) -> (d0, d2)>
+
+  #broadcast_col_b = affine_map<(dB, d0, d1, d2) -> (dB, d2)>
+  #broadcast_row_b = affine_map<(dB, d0, d1, d2) -> (dB, d1)>
+  #broadcast_batch_b = affine_map<(dB, d0, d1, d2) -> (d2, d1)>
+
+  #broadcast_col_c = affine_map<(dB, d0, d1, d2) -> (dB, d1)>
+  #broadcast_row_c = affine_map<(dB, d0, d1, d2) -> (dB, d0)>
+  #broadcast_batch_c = affine_map<(dB, d0, d1, d2) -> (d0, d1)>
+```
+
+
+
 ## Discussion
 
 There are three variants above that could work, we need to pick one and stick with it.
