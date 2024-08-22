@@ -126,3 +126,44 @@ There are three variants above that could work, we need to pick one and stick wi
 3. Indexing maps are _named_ and only those that are _different_ from the default behaviour need to be explicit.
 
 Any of the three solutions _must_ still abide by the Goals and Non-Goals above.
+
+### Full list
+
+Just add an optional `indexing_maps` attribute to the operation.
+
+Pros:
+* Easiest to implement: implicit still keep the automatic maps, explicit replaces the whole list, just needs validation
+* Looks like generics: syntax-wise, it's just like generics and we can use well named out-of-line maps to make it easier to read
+* Best case for multiple custom maps: when most or all inputs have custom maps
+
+Cons:
+* Verbose when only one map is different: Needs to compute the whole list of all operands for all operation types
+* Knowledge of "default" map is in the operation: changing one is easy, knowing the shape of all the others externally, may not be
+* Still need to verify: some maps may be "valid" but do not represent the same operation anymore
+
+### Default Element
+
+Null element or any marker that means "use the default map for this operand".
+
+Pros:
+* Allows the operation to define its default maps: No need to teach external transforms to do that correctly
+
+Cons:
+* Syntax is confusing: Null element isn't quite the expected semantics for a default case, anything else adds complexity
+* Parsing becomes harder: needs to interlace default arguments with custom ones and validate all that
+* Position on the map list may be unclear: easy to miss if the element is first, second, etc.
+
+_Alternative: Crate a new list syntax where commas mean "empty argument" (ex. `indexing_maps = [, affine_map<>, ]` has three elements._
+
+### Named Maps
+
+One affine map per operand in a separate named attribute.
+
+Pros:
+* Terse syntax: especially when only one map is changed, but even when all are changed
+* No need to know what the default map is for all operands in all arguments
+
+Cons:
+* Naming the attribute leads to bike-shedding: `map_a`? `map_0`?
+* Parsing changes: parsing separate arguments then munching into a list, mixing default/custom behaviour
+* Printing changes: needs to decompose indexing map into separate attributes (naming becomes a problem here)
