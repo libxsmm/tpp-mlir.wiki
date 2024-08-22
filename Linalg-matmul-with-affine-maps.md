@@ -257,7 +257,7 @@ From the explicit to DAG form is simple for the common cases where we know what 
 We should reuse as much as possible the C++ code that calculates and verifies the affine maps. If `linalg.broadcast` uses some functions to validate its maps against some shapes, we need to use the same functions, which could have to be extracted into a common utility. Same for transpose.
 
 In effect, calculating a chain of shape transformations should be simply the following sequence:
-1. As the operation what is the default map for that particular operand
+1. Ask the operation what is the default map for that particular operand
 2. Use the aforementioned functions to apply the affine transformations to the map
 3. Persist that as the final version of that particular map
 
