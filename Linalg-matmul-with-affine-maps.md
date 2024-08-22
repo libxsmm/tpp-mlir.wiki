@@ -223,7 +223,7 @@ The batch-reduce version is similar to the batch matmul, but with an additional 
 ```
 
 The same restrictions for `batch_matmul` apply, and in addition:
-* There is no "batch transpose" for the C argument, since it's a 2D shape.
+* There is no "batch broadcast" for the C argument, since it's a 2D shape.
 
 ## Form Conversion
 
