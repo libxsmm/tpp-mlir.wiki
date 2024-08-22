@@ -252,7 +252,22 @@ From its DAG form to explicit form is most trivial, where the transforms knows w
 
 From the explicit to DAG form is simple for the common cases where we know what the affine map represents (given the source operations / element-wise, matmul) and map to a particular external operation. But this would need a precise mapping between the semantics of the external operations (encoded in a language reference, not just defined by its implementation).
 
-## Discussion
+## Implementation Details
+
+We should reuse as much as possible the C++ code that calculates and verifies the affine maps. If `linalg.broadcast` uses some functions to validate its maps against some shapes, we need to use the same functions, which could have to be extracted into a common utility. Same for transpose.
+
+In effect, calculating a chain of shape transformations should be simply the following sequence:
+1. As the operation what is the default map for that particular operand
+2. Use the aforementioned functions to apply the affine transformations to the map
+3. Persist that as the final version of that particular map
+
+If we end up with a combination of explicit and DAG forms (ie. a transpose on top of a transposed matmul), we need to be able to reason about the semantics. The easiest way is to simply apply the same functions to the user-defined map and note that it is now in its default configuration.
+
+A `matmul` printer that notices the affine map is in a _"default configuration"_ can omit its syntax, thus converting it to a simple `matmul` without explicit maps.
+
+This is a very straight-forward way of canonicalization by construction that does not need a special pass to do so. Just iterate until all operations are in their most compact representations. This would solve the _"softmax problem"_ exposed in https://github.com/llvm/llvm-project/pull/97582.
+
+## Syntax Discussion
 
 There are three variants above that could work, we need to pick one and stick with it.
 
