@@ -10,7 +10,7 @@ annotate IR with hardware-describing attributes and query them through a simple 
 This enables transforms to automatically obtain appropriate parameters from target info.
 Additionally cost models can query (and be queried through) DLTI and DLTI can facilitate auto-tuning - see the below.
 
-## DLTI's dict-like (nested) attributes encode arbitrary hardware info in a structured way
+## Dict-like (nested) attributes to encode arbitrary hardware info in a structured way
 
 ## Transforms can query DLTI to automatically fill in relevant parameters
 
@@ -20,10 +20,11 @@ Additionally cost models can query (and be queried through) DLTI and DLTI can fa
 ### Transform-dialect schedules and DTLI
    * e.g. can specify parameter spaces to facilitate autotuning.
 
-## Query interface to expose info fetched from elsewhere
+## Exposing info fetched from elsewhere through the query interface
 
-   * LLVM's DL and TTI can be made accessible to MLIR infrastructure;
-   * cost models can respond to DLTI-queries while themselves relying on DLTI-queries;
+### LLVM's Data Layout and Target Transform Info can be made accessible to MLIR infrastructure
+
+### cost models can respond to DLTI-queries while themselves relying on DLTI-queries;
 
 
 
@@ -31,5 +32,3 @@ Additionally cost models can query (and be queried through) DLTI and DLTI can fa
 
 - Describe pre-summer 2024 state of DLTI.
 - Describe new functionality added since then, i.e. query interface and helpers, support for nested attributes and querying, WIP on shadowing.
-
-
