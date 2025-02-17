@@ -1,0 +1,32 @@
+# Blocking/tiling on vector ops - rationale
+
+There are paths to `vector` that do not go through `linalg` (e.g. coming out of Triton). As such, these vector ops might not yet be appropriately tiled, e.g. in terms of register blocking. Especially when you want to lower this code to performant microkernels.
+
+Upstream has previously declared that tiling on vector ops is inappropriate - "you should do it on linalg" (paraphrased from a missing source - TODO: citation needed). This forces a downstream compromise on us.
+
+## Solution 1 - re-implement tiling for `vector` dialect ops
+
+That is, just reimplement tiling for the blocking that we care about.
+
+## Solution 2 - External Model for TilingInterface on vector ops that are registered and attached by downstream `mlir-opt`-equivalent
+
+Use the `addExtension` and `attachInterface` functionality to "late bind" a `TilingInterface` implementation for the `vector` ops that we care about. This has the following advantages over Solution 1:
+
+1. Do not reimplement tiling logic
+2. much less code to implement
+3. No custom transforms, just enabling of upstream transforms
+4. clear path to upstreaming code
+
+Here's a upstream example, for `tensor.pad`:
+
+https://github.com/llvm/llvm-project/blob/9d487050a144b895950a6fd48b993513a714e69d/mlir/lib/Dialect/Tensor/IR/TensorTilingInterfaceImpl.cpp#L308
+
+The only place this function is called is
+
+https://github.com/llvm/llvm-project/blob/fb29f19fdb0b2b3c8c87cc767482d941818e92a8/mlir/include/mlir/InitAllDialects.h#L190
+
+Concretely, we would implement the "external model", i.e. a  VectorContractTiling struct, for vector.contract in `tpp-mlir` and do its attaching and registration right after the registerAllDialects(...) call in `tpp-opt`.
+
+### Upstreaming considerations
+
+This approach would allow us to demonstrate a use case/lowering path not going through linalg which needs the tiling - whilst using the upstream transforms - and the code that we end up with is essentially the code that would go upstream (were our approach to be accepted later on).
