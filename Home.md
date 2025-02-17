@@ -2,7 +2,6 @@
 
 ## Design and implementation details
 
-* [Data Layout Target Information](./Data-Layout-Target-Information)
 * [Default Pipeline](./Default-Pipeline)
 * [Pass Analysis](./Pass-Analysis)
 * [Tensor Pack and Unpack](./Tensor-Pack-and-Unpack)
@@ -10,6 +9,10 @@
 * [Intel AMX Tiling](./Intel-AMX-tile-configuration)
 * [MXFP Dialect](./Microscaling-Data-Formats-in-MLIR)
 * [Linalg matmul with affine maps](./Linalg-matmul-with-affine-maps)
+
+### Components that live fully upstream
+
+* [Data Layout & Target Information-dialect](./Data-Layout-Target-Information)
 
 ## Discussions and unfinished drafts
 
