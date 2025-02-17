@@ -10,7 +10,7 @@
 
 ### Components that live fully upstream
 
-* [Data Layout & Target Information-dialect](./Data-Layout-Target-Information)
+* [Data Layout & Target Information-dialect](./Data-Layout-&-Target-Information‐dialect)
 * [Tensor Pack and Unpack](./Tensor-Pack-and-Unpack)
 * [Linalg matmul with affine maps](./Linalg-matmul-with-affine-maps)
 
