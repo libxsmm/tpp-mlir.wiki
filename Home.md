@@ -4,15 +4,15 @@
 
 * [Default Pipeline](./Default-Pipeline)
 * [Pass Analysis](./Pass-Analysis)
-* [Tensor Pack and Unpack](./Tensor-Pack-and-Unpack)
 * [Self Attention block](./Self-Attention-block)
 * [Intel AMX Tiling](./Intel-AMX-tile-configuration)
 * [MXFP Dialect](./Microscaling-Data-Formats-in-MLIR)
-* [Linalg matmul with affine maps](./Linalg-matmul-with-affine-maps)
 
 ### Components that live fully upstream
 
 * [Data Layout & Target Information-dialect](./Data-Layout-Target-Information)
+* [Tensor Pack and Unpack](./Tensor-Pack-and-Unpack)
+* [Linalg matmul with affine maps](./Linalg-matmul-with-affine-maps)
 
 ## Discussions and unfinished drafts
 
