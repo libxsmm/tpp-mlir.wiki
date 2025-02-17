@@ -28,6 +28,12 @@ https://github.com/llvm/llvm-project/blob/fb29f19fdb0b2b3c8c87cc767482d941818e92
 
 Concretely, we would implement the "external model", i.e. a  VectorContractTiling struct, for vector.contract in `tpp-mlir` and do its attaching and registration right after the registerAllDialects(...) call in `tpp-opt`.
 
+### Potential hitch: "making promises"
+
+Upon dialect initialization, the `Dialect::initialize()` function "makes promises" regarding which ops impl which interfaces. Here is `Tensor` promising that `PadOp` has the `TilingInterface`: https://github.com/llvm/llvm-project/blob/15c2d1b328433d2c26327e072059c8960469d378/mlir/lib/Dialect/Tensor/IR/TensorDialect.cpp#L66
+ 
+If this is crucial, then the above scheme is unlikely to work (as-is at least). The relevant method `declarePromisedInterfaces` appears to be a public and normally invoked during `registerAllDialects(...)`. Maybe we can make `TensorDialect` "make the promise" after the register call. Maybe.
+
 ### Upstreaming considerations
 
 This approach would allow us to demonstrate a use case/lowering path not going through linalg which needs the tiling - whilst using the upstream transforms - and the code that we end up with is essentially the code that would go upstream (were our approach to be accepted later on).
