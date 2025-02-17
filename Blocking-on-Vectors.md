@@ -15,6 +15,7 @@ Use the `addExtension` and `attachInterface` functionality to "late bind" a `Til
 1. Do not reimplement tiling logic
 2. much less code to implement
 3. No custom transforms, just enabling of upstream transforms
+  - corollary is that `tileUsingSCF` is more likely to "commute" as we move it up and down the pipeline
 4. clear path to upstreaming code
 
 Here's a upstream example, for `tensor.pad`:
