@@ -21,6 +21,7 @@
 * [Linalg-Generic-Nesting](./Linalg-Generic-Nesting)
 * [Linalg-Named-Ops](./Linalg-Named-Ops)
 * [Tensor-or-Tensors](./Tensor-or-Tensors)
+* [Blocking/tiling-on-vector](./Blocking-on-Vectors)
 
 ## Outdated discussions
 
