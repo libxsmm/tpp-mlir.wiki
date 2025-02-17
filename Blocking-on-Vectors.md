@@ -20,7 +20,7 @@ Use the `addExtension` and `attachInterface` functionality to "late bind" a `Til
 
 Here's a upstream example, for `tensor.pad`:
 
-https://github.com/llvm/llvm-project/blob/9d487050a144b895950a6fd48b993513a714e69d/mlir/lib/Dialect/Tensor/IR/TensorTilingInterfaceImpl.cpp#L308-L312
+https://github.com/llvm/llvm-project/blob/9d487050a144b895950a6fd48b993513a714e69d/mlir/lib/Dialect/Tensor/IR/TensorTilingInterfaceImpl.cpp#L308-L311
 
 The only place this function is called is
 
