@@ -30,7 +30,7 @@ Concretely, we would implement the "external model", i.e. a  VectorContractTilin
 
 ### Potential hitch: "making promises"
 
-Upon dialect initialization, the `Dialect::initialize()` function "makes promises" regarding which ops impl which interfaces. Here is `Tensor` promising that `PadOp` has the `TilingInterface`: https://github.com/llvm/llvm-project/blob/15c2d1b328433d2c26327e072059c8960469d378/mlir/lib/Dialect/Tensor/IR/TensorDialect.cpp#L66
+Upon dialect initialization, the `Dialect::initialize()` function "makes promises" regarding which ops impl which interfaces. Here is `TensorDialect` promising that `tensor::PadOp` has the `TilingInterface`: https://github.com/llvm/llvm-project/blob/15c2d1b328433d2c26327e072059c8960469d378/mlir/lib/Dialect/Tensor/IR/TensorDialect.cpp#L66
  
 If this is crucial, then the above scheme is unlikely to work (as-is at least). The relevant method `declarePromisedInterfaces` appears to be a public and normally invoked during `registerAllDialects(...)`. Maybe we can make `TensorDialect` "make the promise" after the register call. Maybe.
 
