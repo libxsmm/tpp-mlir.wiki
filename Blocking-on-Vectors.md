@@ -36,7 +36,7 @@ If this is crucial, then the above scheme is unlikely to work (as-is at least). 
 
 ### Hitch #2: changes to `tileUsingSCF`
 
-There is at least one part stage in `tileUsingSCF` which presumes operating on tensors. We would need to change the following:
+There is at least one stage in `tileUsingSCF` which presumes its operating on tensors. We would need to change the following:
 
 https://github.com/llvm/llvm-project/blob/1c6cecdbdd2470292ce0b508922d807e3100f85c/mlir/lib/Dialect/SCF/Transforms/TileUsingInterface.cpp#L1048
 
