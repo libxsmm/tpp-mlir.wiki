@@ -34,6 +34,14 @@ Upon dialect initialization, the `Dialect::initialize()` function "makes promise
  
 If this is crucial, then the above scheme is unlikely to work (as-is at least). The relevant method `declarePromisedInterfaces` appears to be a public and normally invoked during `registerAllDialects(...)`. Maybe we can make `TensorDialect` "make the promise" after the register call. Maybe.
 
+### Hitch #2: changes to `tileUsingSCF`
+
+There is at least one part stage in `tileUsingSCF` which presumes operating on tensors. We would need to change the following:
+
+https://github.com/llvm/llvm-project/blob/1c6cecdbdd2470292ce0b508922d807e3100f85c/mlir/lib/Dialect/SCF/Transforms/TileUsingInterface.cpp#L1048
+
+https://github.com/llvm/llvm-project/blob/1c6cecdbdd2470292ce0b508922d807e3100f85c/mlir/lib/Dialect/SCF/Transforms/TileUsingInterface.cpp#L575
+
 ### Upstreaming considerations
 
 This approach would allow us to demonstrate a use case/lowering path not going through linalg which needs the tiling - whilst using the upstream transforms - and the code that we end up with is essentially the code that would go upstream (were our approach to be accepted later on).
