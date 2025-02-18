@@ -42,6 +42,8 @@ https://github.com/llvm/llvm-project/blob/1c6cecdbdd2470292ce0b508922d807e3100f8
 
 https://github.com/llvm/llvm-project/blob/1c6cecdbdd2470292ce0b508922d807e3100f85c/mlir/lib/Dialect/SCF/Transforms/TileUsingInterface.cpp#L575
 
+_Solution_: Just pull the following up and in front of the `getOrCreateDestinations` in `createInitialTensorsForTiling`: https://github.com/llvm/llvm-project/blob/main/mlir/lib/Dialect/Tensor/IR/TensorOps.cpp#L84-L87
+
 ### Upstreaming considerations
 
 This approach would allow us to demonstrate a use case/lowering path not going through linalg which needs the tiling - whilst using the upstream transforms - and the code that we end up with is essentially the code that would go upstream (were our approach to be accepted later on).
