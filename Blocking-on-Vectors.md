@@ -34,6 +34,8 @@ Upon dialect initialization, the `Dialect::initialize()` function "makes promise
  
 If this is crucial, then the above scheme is unlikely to work (as-is at least). The relevant method `declarePromisedInterfaces` appears to be a public and normally invoked during `registerAllDialects(...)`. Maybe we can make `TensorDialect` "make the promise" after the register call. Maybe.
 
+*Update*: this does not seem necessary. Can get to calls on my downstream external model impl of TilingInterface attached downstream to linalg.contract.
+
 ### Hitch #2: changes to `tileUsingSCF`
 
 There is at least one stage in `tileUsingSCF` which presumes its operating on tensors. We would need to change the following:
