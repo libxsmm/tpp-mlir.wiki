@@ -28,7 +28,7 @@ https://github.com/llvm/llvm-project/blob/fb29f19fdb0b2b3c8c87cc767482d941818e92
 
 Concretely, we would implement the "external model", i.e. a  VectorContractTiling struct, for vector.contract in `tpp-mlir` and do its attaching and registration right after the registerAllDialects(...) call in `tpp-opt`.
 
-### Potential hitch: "making promises"
+### Potential hitch: "making promises" - Not an issue in prototype
 
 Upon dialect initialization, the `Dialect::initialize()` function "makes promises" regarding which ops impl which interfaces. Here is `TensorDialect` promising that `tensor::PadOp` has the `TilingInterface`: https://github.com/llvm/llvm-project/blob/15c2d1b328433d2c26327e072059c8960469d378/mlir/lib/Dialect/Tensor/IR/TensorDialect.cpp#L66
  
@@ -45,6 +45,11 @@ https://github.com/llvm/llvm-project/blob/1c6cecdbdd2470292ce0b508922d807e3100f8
 https://github.com/llvm/llvm-project/blob/1c6cecdbdd2470292ce0b508922d807e3100f85c/mlir/lib/Dialect/SCF/Transforms/TileUsingInterface.cpp#L575
 
 _Solution_: Just pull the following up and in front of the `getOrCreateDestinations` in `createInitialTensorsForTiling`: https://github.com/llvm/llvm-project/blob/main/mlir/lib/Dialect/Tensor/IR/TensorOps.cpp#L84-L87
+
+### Hitch #3: vector's subview/extract_slice equivalent does not support dynamic offsets
+
+`vector.extract_strided_slice` assumes offsets (and sizes and strides) can be provided as attributes (i.e. statically at compile time). The TilingInterface assumes that tiling works through increasing the offsets dynamically along the specified dimension(s). See here:
+https://github.com/llvm/llvm-project/blob/b2aba39001f6909965c4a9af47969e83717601c0/mlir/include/mlir/Dialect/Vector/IR/VectorOps.td#L1239
 
 ### Upstreaming considerations
 
