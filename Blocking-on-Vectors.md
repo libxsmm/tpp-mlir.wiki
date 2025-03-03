@@ -48,8 +48,10 @@ https://github.com/llvm/llvm-project/blob/1c6cecdbdd2470292ce0b508922d807e3100f8
 
 _Solution_: Just pull the following up and in front of the `getOrCreateDestinations` in `createInitialTensorsForTiling`: https://github.com/llvm/llvm-project/blob/main/mlir/lib/Dialect/Tensor/IR/TensorOps.cpp#L84-L87
 
-The following snag is solved by making vector.contract implement DestinationStyleOpInterface:
+The following snag is also solved by making vector.contract implement DestinationStyleOpInterface:
 https://github.com/llvm/llvm-project/blob/ba9bd22e1b535a1669e3918fa77f6edaf6851d9a/mlir/lib/Dialect/SCF/Transforms/TileUsingInterface.cpp#L382
+
+The main blocker is that SCF's tiling driver assumes that when it operates on value producing ops, those values produced are tensors. As such it only inserts `tensor.insert_slice` ops while we need it to insert `vector.insert_strided_slice` ops: https://github.com/llvm/llvm-project/blob/da6d5fa79a558b66c281bed3f5ce848a69a65208/mlir/lib/Dialect/SCF/Transforms/TileUsingInterface.cpp#L448
 
 ### Hitch #3: vector's subview/extract_slice equivalent does not support dynamic offsets
 
