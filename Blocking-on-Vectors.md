@@ -44,7 +44,12 @@ https://github.com/llvm/llvm-project/blob/1c6cecdbdd2470292ce0b508922d807e3100f8
 
 https://github.com/llvm/llvm-project/blob/1c6cecdbdd2470292ce0b508922d807e3100f85c/mlir/lib/Dialect/SCF/Transforms/TileUsingInterface.cpp#L575
 
+
+
 _Solution_: Just pull the following up and in front of the `getOrCreateDestinations` in `createInitialTensorsForTiling`: https://github.com/llvm/llvm-project/blob/main/mlir/lib/Dialect/Tensor/IR/TensorOps.cpp#L84-L87
+
+The following snag is solved by making vector.contract implement DestinationStyleOpInterface:
+https://github.com/llvm/llvm-project/blob/ba9bd22e1b535a1669e3918fa77f6edaf6851d9a/mlir/lib/Dialect/SCF/Transforms/TileUsingInterface.cpp#L382
 
 ### Hitch #3: vector's subview/extract_slice equivalent does not support dynamic offsets
 
