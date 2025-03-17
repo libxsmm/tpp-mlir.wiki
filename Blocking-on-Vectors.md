@@ -1,11 +1,21 @@
-# Blocking on vector ops - rationale
+# Blocking on vector ops - i.e. converting outer dims to loops on Vector dialect
 
+### Rationale
 
+Two-fold crux:
 
-There are paths to `vector` that do not go through `linalg` (e.g. coming out of Triton). As such, these vector ops might not yet be appropriately tiled, e.g. in terms of register blocking. Especially when you want to lower this code to performant microkernels.
+1. **Tiling on linalg is great ... _if_ your pipeline goes through linalg**
+
+2. **linalg-level decision making should be agnostic to low-level hardware considerations**
+
+Re. 1., there are paths to `vector` that do not go through `linalg` (e.g. coming out of Triton or in any non-tensor compiler that wants vectorization). As such, these vector ops might not yet have the appropriate loop structure, e.g. in terms of register blocking. Such loop structure can be crucial for compiler-generated high-performance microkernels.
+
+Re. 2., tiling at linalg-on-tensor level is concerned with higher-level considerations such as the memory hierarchy. I , especially around caches while tiling w.r.t. register sizes and instruction widths is done more naturally at the vector level
 
 1st argument: not all flows into vector are able or want to come from linalg, e.g. when coming from Triton (without raising) or non-ML compilers interested in vectorization
-2nd argument: tiling/blocking at linalg-on-tensor level is concerned with memory behaviour, especially around caches while tiling w.r.t. register sizes and instruction widths is done more naturally at the vector level
+2nd argument: 
+
+### Limitations of status quo
 
 Upstream has previously declared that tiling on vector ops is inappropriate - "you should do it on linalg" [[0]](https://discourse.llvm.org/t/rfc-vector-distribution-for-cpu-convert-vector-to-physical-register-size-vector/79260) [[1]](https://discourse.llvm.org/t/is-there-any-chance-to-extend-tilinginterface-to-operations-in-arith-vector-dialect/79406). This forces a downstream compromise on us.
 
