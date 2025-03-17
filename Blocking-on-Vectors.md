@@ -6,7 +6,7 @@ Two-fold crux:
 
 1. **Tiling on `linalg` is great ... _if_ your pipeline goes through `linalg`**
 
-2. **`linalg`-level decision making should be agnostic to low-level hardware considerations**
+2. **`linalg`-level decision making, e.g. re. tiling, should be agnostic to low-level hardware considerations**
 
 Re. 1., there are paths to `vector` that do not go through `linalg` (e.g. coming out of Triton or in any non-tensor compiler that wants vectorization). As such, these vector ops might not yet have the appropriate loop structure, e.g. in terms of register blocking. Such loop structure can be crucial for the performance of compiler-generated microkernels.
 
