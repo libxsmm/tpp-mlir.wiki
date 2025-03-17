@@ -18,7 +18,7 @@ Re. 2., tiling at the `linalg`-on-`tensor` level is concerned with higher-level 
 
  * Upstream has previously declared that tiling on vector ops is inappropriate - "you should do it on linalg" [[0]](https://discourse.llvm.org/t/rfc-vector-distribution-for-cpu-convert-vector-to-physical-register-size-vector/79260) [[1]](https://discourse.llvm.org/t/is-there-any-chance-to-extend-tilinginterface-to-operations-in-arith-vector-dialect/79406).
 
-
+---
 
 ## Solution 1 - re-implement tiling for `vector` dialect ops
 
