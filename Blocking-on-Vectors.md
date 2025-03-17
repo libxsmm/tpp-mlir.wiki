@@ -96,34 +96,44 @@ module {
 module attributes {transform.with_named_sequence} {
   transform.named_sequence @__transform_main(%arg1: !transform.any_op {transform.readonly}) {
     %matmuls = transform.structured.match ops{["vector.contract"]} in %arg1 : (!transform.any_op) -> !transform.any_op
-    %tiled_16, %loop16 = transform.structured.tile_using_for %matmuls tile_sizes [16] : (!transform.any_op) -> (!transform.any_op, !transform.op<"scf.for">)
+    %tiled, %loops:3 = transform.structured.tile_using_for %matmuls tile_sizes [8,32,1] : (!transform.any_op) -> (!transform.any_op, !transform.op<"scf.for">,!transform.op<"scf.for">,!transform.op<"scf.for">)
+
     transform.yield
   }
 }
 ```
 yields
 ```mlir
-module {
     func.func @vector_matmul(%arg0: memref<64x128xf32>, %arg1: memref<128x64xf32>, %arg2: memref<64x64xf32>) -> memref<64x64xf32> {
-      %c16 = arith.constant 16 : index
+      %c32 = arith.constant 32 : index
+      %c8 = arith.constant 8 : index
+      %c128 = arith.constant 128 : index
       %c64 = arith.constant 64 : index
+      %c1 = arith.constant 1 : index
       %c0 = arith.constant 0 : index
       %cst = arith.constant 0.000000e+00 : f32
       %0 = vector.transfer_read %arg0[%c0, %c0], %cst {in_bounds = [true, true]} : memref<64x128xf32>, vector<64x128xf32>
       %1 = vector.transfer_read %arg1[%c0, %c0], %cst {in_bounds = [true, true]} : memref<128x64xf32>, vector<128x64xf32>
       %2 = vector.transfer_read %arg2[%c0, %c0], %cst {in_bounds = [true, true]} : memref<64x64xf32>, vector<64x64xf32>
-      %3 = scf.for %arg3 = %c0 to %c64 step %c16 iter_args(%arg4 = %2) -> (vector<64x64xf32>) {
-        %4 = vector.extract_strided_slice %0 {offsets = [1, 0], sizes = [16, 128], strides = [1, 1]} : vector<64x128xf32> to vector<16x128xf32>
-        %5 = vector.extract_strided_slice %arg4 {offsets = [1, 0], sizes = [16, 64], strides = [1, 1]} : vector<64x64xf32> to vector<16x64xf32>
-        %6 = vector.contract {indexing_maps = [#map, #map1, #map2], iterator_types = ["parallel", "parallel", "reduction"], kind = #vector.kind<add>} %4, %1, %5 : vector<16x128xf32>, vector<128x64xf32> into vector<16x64xf32>
-        %7 = vector.insert_strided_slice %6, %arg4 {offsets = [1, 0], strides = [1, 1]} : vector<16x64xf32> into vector<64x64xf32>
-        scf.yield %7 : vector<64x64xf32>
+      %3 = scf.for %arg3 = %c0 to %c64 step %c8 iter_args(%arg4 = %2) -> (vector<64x64xf32>) {
+        %4 = scf.for %arg5 = %c0 to %c64 step %c32 iter_args(%arg6 = %arg4) -> (vector<64x64xf32>) {
+          %5 = scf.for %arg7 = %c0 to %c128 step %c1 iter_args(%arg8 = %arg6) -> (vector<64x64xf32>) {
+            %6 = vector.extract_strided_slice %0 {offsets = [1, 1], sizes = [8, 1], strides = [1, 1]} : vector<64x128xf32> to vector<8x1xf32>
+            %7 = vector.extract_strided_slice %1 {offsets = [1, 1], sizes = [1, 32], strides = [1, 1]} : vector<128x64xf32> to vector<1x32xf32>
+            %8 = vector.extract_strided_slice %arg8 {offsets = [1, 1], sizes = [8, 32], strides = [1, 1]} : vector<64x64xf32> to vector<8x32xf32>
+            %9 = vector.contract {indexing_maps = [#map, #map1, #map2], iterator_types = ["parallel", "parallel", "reduction"], kind = #vector.kind<add>} %6, %7, %8 : vector<8x1xf32>, vector<1x32xf32> into vector<8x32xf32>
+            %10 = vector.insert_strided_slice %9, %arg8 {offsets = [1, 1], strides = [1, 1]} : vector<8x32xf32> into vector<64x64xf32>
+            scf.yield %10 : vector<64x64xf32>
+          }
+          scf.yield %5 : vector<64x64xf32>
+        }
+        scf.yield %4 : vector<64x64xf32>
       }
       vector.transfer_write %3, %arg2[%c0, %c0] {in_bounds = [true, true]} : vector<64x64xf32>, memref<64x64xf32>
       return %arg2 : memref<64x64xf32>
     }
-  }
 ```
+Note that the offsets are still incorrect as `vector.insert_strided_slice` does not yet allow `offsets` to be dynamic. From looking at the code for it and its lowering to `vector.insert`, allowing `offsets` to be dynamic shouldn't be a problem.
 
 ### 2. New `RegisterBlockingInterface` to implement on relevant `vector` ops
 
