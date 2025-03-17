@@ -12,11 +12,38 @@ Re. 1., not all paths to `vector` go through `linalg` (e.g. coming out of Triton
 
 Re. 2., tiling at the `linalg`-on-`tensor` level is concerned with higher-level considerations such as the memory hierarchy. In order to separate concerns, we should allow the `vector` part of the pipeline to make decisions which account for, e.g., register sizes/instruction widths and number of registers, so that it can control, e.g., register spilling. Instead of being forced to unroll outer dims, allowing the intermediary step of converting to loops also allows us to control code bloat at the `vector` level.
 
+### Context
+
+Upstream has previously declared that tiling on vector ops is inappropriate, paraphrased as  "you should do _that_ on linalg" [[0]](https://discourse.llvm.org/t/rfc-vector-distribution-for-cpu-convert-vector-to-physical-register-size-vector/79260) [[1]](https://discourse.llvm.org/t/is-there-any-chance-to-extend-tilinginterface-to-operations-in-arith-vector-dialect/79406).
+
 ### Limitations of status quo
 
- * Currently when finishing up at the `linalg` level, the pipeline must stop with ops (operating on tensors) that can only be unrolled (after linearization). This implies that this upper part of the pipeline must already know about which size of tensors will fit in registers. 
+Currently, when finishing up at the `linalg` level, the pipeline must stop with ops (operating on tensors) that can only be unrolled (after linearization). This implies that this upper part of the pipeline must already know about which size of tensors (unrolled as vectors) will fit in registers. 
 
- * Upstream has previously declared that tiling on vector ops is inappropriate - "you should do it on linalg" [[0]](https://discourse.llvm.org/t/rfc-vector-distribution-for-cpu-convert-vector-to-physical-register-size-vector/79260) [[1]](https://discourse.llvm.org/t/is-there-any-chance-to-extend-tilinginterface-to-operations-in-arith-vector-dialect/79406).
+---
+## Motivating IR examples
+
+TODO
+
+---
+## Potential solutions (and their pros and cons)
+
+### 
+
+### 1. Implement `TilingInterface` on relevant `vector` ops
+
+### 2. New `RegisterBlockingInterface` to implement on relevant `vector` ops
+
+### 3. New "reroll" transform (to lift unrolled vector instruction sequences to a loop)
+
+Pros
+* a
+* b
+
+Cons
+* c
+* d
+
 
 ---
 
