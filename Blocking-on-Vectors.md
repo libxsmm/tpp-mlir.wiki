@@ -8,7 +8,7 @@ Two-fold crux:
 
 2. **`linalg`-level decision making, e.g. re. tiling, should be agnostic to low-level hardware considerations**
 
-Re. 1., not all paths to `vector` go through `linalg` (e.g. coming out of Triton or in non-tensor compiler that want vectorization). As such, vector ops might not yet be wrapped up in the appropriate loop structure, e.g. in terms of register blocking. Such loop structure can be crucial for the performance of compiler-generated microkernels.
+Re. 1., not all paths to `vector` go through `linalg` (e.g. coming out of Triton or in non-tensor compilers that want vectorization). As such, vector ops might not yet be wrapped up in the appropriate loop structure, e.g. in terms of register blocking. Such loop structure can be crucial for the performance of compiler-generated microkernels.
 
 Re. 2., tiling at the `linalg`-on-`tensor` level is concerned with higher-level considerations such as the memory hierarchy. In order to separate concerns, we should allow the `vector` part of the pipeline to make decisions which account for, e.g., register sizes/instruction widths and number of registers, so that it can control, e.g., register spilling. Instead of being forced to unroll outer dims, allowing the intermediary step of converting to loops also allows us to control code bloat at the `vector` level.
 
