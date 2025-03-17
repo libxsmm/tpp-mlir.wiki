@@ -1,21 +1,23 @@
-# Blocking on vector ops - i.e. converting outer dims to loops on Vector dialect
+`# Blocking on `vector` ops - i.e. converting outer dims to loops on `vector` dialect
 
 ### Rationale
 
 Two-fold crux:
 
-1. **Tiling on linalg is great ... _if_ your pipeline goes through linalg**
+1. **Tiling on `linalg` is great ... _if_ your pipeline goes through `linalg`**
 
-2. **linalg-level decision making should be agnostic to low-level hardware considerations**
+2. **`linalg`-level decision making should be agnostic to low-level hardware considerations**
 
-Re. 1., there are paths to `vector` that do not go through `linalg` (e.g. coming out of Triton or in any non-tensor compiler that wants vectorization). As such, these vector ops might not yet have the appropriate loop structure, e.g. in terms of register blocking. Such loop structure can be crucial for compiler-generated high-performance microkernels.
+Re. 1., there are paths to `vector` that do not go through `linalg` (e.g. coming out of Triton or in any non-tensor compiler that wants vectorization). As such, these vector ops might not yet have the appropriate loop structure, e.g. in terms of register blocking. Such loop structure can be crucial for the performance of compiler-generated microkernels.
 
-Re. 2., tiling at linalg-on-tensor level is concerned with higher-level considerations such as the memory hierarchy. I , especially around caches while tiling w.r.t. register sizes and instruction widths is done more naturally at the vector level
+Re. 2., tiling at linalg-on-tensor level is concerned with higher-level considerations such as the memory hierarchy.  , especially around caches while tiling w.r.t. register sizes and instruction widths is done more naturally at the vector level
 
 1st argument: not all flows into vector are able or want to come from linalg, e.g. when coming from Triton (without raising) or non-ML compilers interested in vectorization
 2nd argument: 
 
 ### Limitations of status quo
+
+Currently when finishing up at the `linalg` level, the pipeline must stop with ops (operating on tensors) that can only be unrolled (after linearization). This implies that this upper part of the pipeline must already know about which size of tensors will fit in registers. 
 
 Upstream has previously declared that tiling on vector ops is inappropriate - "you should do it on linalg" [[0]](https://discourse.llvm.org/t/rfc-vector-distribution-for-cpu-convert-vector-to-physical-register-size-vector/79260) [[1]](https://discourse.llvm.org/t/is-there-any-chance-to-extend-tilinginterface-to-operations-in-arith-vector-dialect/79406). This forces a downstream compromise on us.
 
