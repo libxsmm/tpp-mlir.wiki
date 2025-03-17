@@ -10,10 +10,7 @@ Two-fold crux:
 
 Re. 1., there are paths to `vector` that do not go through `linalg` (e.g. coming out of Triton or in any non-tensor compiler that wants vectorization). As such, these vector ops might not yet have the appropriate loop structure, e.g. in terms of register blocking. Such loop structure can be crucial for the performance of compiler-generated microkernels.
 
-Re. 2., tiling at linalg-on-tensor level is concerned with higher-level considerations such as the memory hierarchy.  , especially around caches while tiling w.r.t. register sizes and instruction widths is done more naturally at the vector level
-
-1st argument: not all flows into vector are able or want to come from linalg, e.g. when coming from Triton (without raising) or non-ML compilers interested in vectorization
-2nd argument: 
+Re. 2., tiling at the `linalg`-on-`tensor` level is concerned with higher-level considerations such as the memory hierarchy. In order to separate concerns, we should allow the `vector` part of the pipeline to make decisions which account for register sizes/instruction widths and number of registers, so that it can control, e.g., register spilling.
 
 ### Limitations of status quo
 
