@@ -20,7 +20,7 @@
 * [Generics-in-MLIR](./Generics-in-MLIR)
 * [Linalg-Generic-Nesting](./Linalg-Generic-Nesting)
 * [Linalg-Named-Ops](./Linalg-Named-Ops)
-* [Tensor-or-Tensors](./Tensor-or-Tensors)
+* [Tensor-of-Tensors](./Tensor-of-Tensors)
 * [Blocking/tiling-on-vector](./Blocking-on-Vectors)
 
 ## Outdated discussions
