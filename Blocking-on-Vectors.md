@@ -18,12 +18,57 @@ Upstream has previously declared that tiling on vector ops is inappropriate, par
 
 ### Limitations of status quo
 
-Currently, when the `linalg`-level part of the pipeline finishes, right before "vectorization", the IR it has produced must be such that ops (operating on tensors) can only be unrolled (after `vector`-level linearization). This implies that this upper part of the pipeline must already know about which size of tensors (unrolled as vectors) will fit in registers. This is something that might not be known in that part of the pipeline (e.g. we get handed some Triton code that is not intended for our hardware) or we want the upper part of our pipeline to be agnostic to hardware specifics so that the lower-down different-hardware-version-aware part of the pipeline can be wholly concerned with getting the final loops right (which, e.g., might be different across SIMD generations).
+Currently, when the `linalg`-level part of the pipeline finishes, right before "vectorization", the IR it has produced must be such that ops (operating on tensors) can only be unrolled (after `vector`-level linearization). This implies that this upper part of the pipeline must already know which size of tensors (unrolled as lower-D vectors) will fit in registers. This is something that might not be known in that part of the pipeline (e.g. we get handed some Triton code that is not intended for our hardware) or we want the upper part of our pipeline to be agnostic to hardware specifics so that the lower-down different-hardware-version-aware part of the pipeline can be wholly concerned with getting the final loops right (which might, e.g., be different across hardware generations).
 
 ---
 ## Motivating IR examples
 
-TODO
+Starting with IR at the level of
+```mlir
+  func.func @brgemm_tensor_tiling(%arg0: memref<128x256x512xf32>, %arg1: memref<128x512x256xf32>, %arg2: memref<256x256xf32>) {
+    %c0 = arith.constant 0 : index
+    %cst = arith.constant 0.000000e+00 : f32
+    %0 = vector.transfer_read %arg0[%c0, %c0, %c0], %cst {in_bounds = [true, true, true]} : memref<128x256x512xf32>, vector<128x256x512xf32>
+    %1 = vector.transfer_read %arg1[%c0, %c0, %c0], %cst {in_bounds = [true, true, true]} : memref<128x512x256xf32>, vector<128x512x256xf32>
+    %2 = vector.transfer_read %arg2[%c0, %c0], %cst {in_bounds = [true, true]} : memref<256x256xf32>, vector<256x256xf32>
+    %3 = vector.contract {indexing_maps = [#map, #map1, #map2], iterator_types = ["reduction", "parallel", "parallel", "reduction"], kind = #vector.kind<add>} %0, %1, %2 : vector<128x256x512xf32>, vector<128x512x256xf32> into vector<256x256xf32>
+    vector.transfer_write %3, %arg2[%c0, %c0] {in_bounds = [true, true]} : vector<256x256xf32>, memref<256x256xf32>
+    return
+  }
+```
+we want to end up with IR like
+```mlir
+  func.func @brgemm_tensor_tiling(%arg0: memref<128x256x512xf32>, %arg1: memref<128x512x256xf32>, %arg2: memref<256x256xf32>) {
+    %cst = arith.constant 0.000000e+00 : f32
+    %c0 = arith.constant 0 : index
+    %c256 = arith.constant 256 : index
+    %c8 = arith.constant 8 : index
+    %c32 = arith.constant 32 : index
+    %c128 = arith.constant 128 : index
+    %c1 = arith.constant 1 : index
+    %c512 = arith.constant 512 : index
+    scf.for %arg3 = %c0 to %c256 step %c8 {
+      scf.for %arg4 = %c0 to %c256 step %c32 {
+        %subview = memref.subview %arg2[%arg3, %arg4] [8, 32] [1, 1] : memref<256x256xf32> to memref<8x32xf32, strided<[256, 1], offset: ?>>
+        %0 = vector.transfer_read %subview[%c0, %c0], %cst {in_bounds = [true, true]} : memref<8x32xf32>, vector<8x32xf32>
+        %1 = scf.for %arg5 = %c0 to %c128 step %c1 iter_args(%arg6 = %0) -> (vector<8x32xf32>) {
+          %2 = scf.for %arg7 = %c0 to %c512 step %c1 iter_args(%arg8 = %arg6) -> (vector<8x32xf32>) {
+            %subview_0 = memref.subview %arg0[%arg5, %arg3, %arg7] [1, 8, 1] [1, 1, 1] : memref<128x256x512xf32> to memref<1x8x1xf32, strided<[131072, 512, 1], offset: ?>>
+            %subview_1 = memref.subview %arg1[%arg5, %arg7, %arg4] [1, 1, 32] [1, 1, 1] : memref<128x512x256xf32> to memref<1x1x32xf32, strided<[131072, 256, 1], offset: ?>>
+            %3 = vector.transfer_read %subview_0[%c0, %c0, %c0], %cst {in_bounds = [true, true, true]} : memref<1x8x1xf32, strided<[131072, 512, 1], offset: ?>>, vector<1x8x1xf32>
+            %4 = vector.transfer_read %subview_1[%c0, %c0, %c0], %cst {in_bounds = [true, true, true]} : memref<1x1x32xf32, strided<[131072, 256, 1], offset: ?>>, vector<1x1x32xf32>
+            %5 = vector.contract {indexing_maps = [#map, #map1, #map2], iterator_types = ["reduction", "parallel", "parallel", "reduction"], kind = #vector.kind<add>} %3, %4, %arg8 : vector<1x8x1xf32>, vector<1x1x32xf32> into vector<8x32xf32>
+            scf.yield %5 : vector<8x32xf32>
+          }
+          scf.yield %2 : vector<8x32xf32>
+        }
+        vector.transfer_write %1, %subview[%c0, %c0] {in_bounds = [true, true]} : vector<8x32xf32>, memref<8x32xf32>
+      }
+    }
+    return
+  }
+```
+
 
 ---
 ## Potential solutions (and their pros and cons)
@@ -31,6 +76,54 @@ TODO
 ### 
 
 ### 1. Implement `TilingInterface` on relevant `vector` ops
+
+```mlir
+#map = affine_map<(d0, d1, d2) -> (d0, d2)>
+#map1 = affine_map<(d0, d1, d2) -> (d2, d1)>
+#map2 = affine_map<(d0, d1, d2) -> (d0, d1)>
+module {
+  func.func @vector_matmul(%arg0: memref<64x128xf32>, %arg1: memref<128x64xf32>, %arg2: memref<64x64xf32>) -> memref<64x64xf32> {
+    %c0 = arith.constant 0 : index
+    %cst = arith.constant 0.000000e+00 : f32
+    %0 = vector.transfer_read %arg0[%c0, %c0], %cst {in_bounds = [true, true]} : memref<64x128xf32>, vector<64x128xf32>
+    %1 = vector.transfer_read %arg1[%c0, %c0], %cst {in_bounds = [true, true]} : memref<128x64xf32>, vector<128x64xf32>
+    %2 = vector.transfer_read %arg2[%c0, %c0], %cst {in_bounds = [true, true]} : memref<64x64xf32>, vector<64x64xf32>
+    %3 = vector.contract {indexing_maps = [#map, #map1, #map2], iterator_types = ["parallel", "parallel", "reduction"], kind = #vector.kind<add>} %0, %1, %2 : vector<64x128xf32>, vector<128x64xf32> into vector<64x64xf32>
+    vector.transfer_write %3, %arg2[%c0, %c0] {in_bounds = [true, true]} : vector<64x64xf32>, memref<64x64xf32>
+    return %arg2 : memref<64x64xf32>
+  }
+}
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%arg1: !transform.any_op {transform.readonly}) {
+    %matmuls = transform.structured.match ops{["vector.contract"]} in %arg1 : (!transform.any_op) -> !transform.any_op
+    %tiled_16, %loop16 = transform.structured.tile_using_for %matmuls tile_sizes [16] : (!transform.any_op) -> (!transform.any_op, !transform.op<"scf.for">)
+    transform.yield
+  }
+}
+```
+yields
+```mlir
+module {
+    func.func @vector_matmul(%arg0: memref<64x128xf32>, %arg1: memref<128x64xf32>, %arg2: memref<64x64xf32>) -> memref<64x64xf32> {
+      %c16 = arith.constant 16 : index
+      %c64 = arith.constant 64 : index
+      %c0 = arith.constant 0 : index
+      %cst = arith.constant 0.000000e+00 : f32
+      %0 = vector.transfer_read %arg0[%c0, %c0], %cst {in_bounds = [true, true]} : memref<64x128xf32>, vector<64x128xf32>
+      %1 = vector.transfer_read %arg1[%c0, %c0], %cst {in_bounds = [true, true]} : memref<128x64xf32>, vector<128x64xf32>
+      %2 = vector.transfer_read %arg2[%c0, %c0], %cst {in_bounds = [true, true]} : memref<64x64xf32>, vector<64x64xf32>
+      %3 = scf.for %arg3 = %c0 to %c64 step %c16 iter_args(%arg4 = %2) -> (vector<64x64xf32>) {
+        %4 = vector.extract_strided_slice %0 {offsets = [1, 0], sizes = [16, 128], strides = [1, 1]} : vector<64x128xf32> to vector<16x128xf32>
+        %5 = vector.extract_strided_slice %arg4 {offsets = [1, 0], sizes = [16, 64], strides = [1, 1]} : vector<64x64xf32> to vector<16x64xf32>
+        %6 = vector.contract {indexing_maps = [#map, #map1, #map2], iterator_types = ["parallel", "parallel", "reduction"], kind = #vector.kind<add>} %4, %1, %5 : vector<16x128xf32>, vector<128x64xf32> into vector<16x64xf32>
+        %7 = vector.insert_strided_slice %6, %arg4 {offsets = [1, 0], strides = [1, 1]} : vector<16x64xf32> into vector<64x64xf32>
+        scf.yield %7 : vector<64x64xf32>
+      }
+      vector.transfer_write %3, %arg2[%c0, %c0] {in_bounds = [true, true]} : vector<64x64xf32>, memref<64x64xf32>
+      return %arg2 : memref<64x64xf32>
+    }
+  }
+```
 
 ### 2. New `RegisterBlockingInterface` to implement on relevant `vector` ops
 
