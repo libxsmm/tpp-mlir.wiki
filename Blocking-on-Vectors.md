@@ -8,15 +8,17 @@ Two-fold crux:
 
 2. **`linalg`-level decision making, e.g. re. tiling, should be agnostic to low-level hardware considerations**
 
-Re. 1., there are paths to `vector` that do not go through `linalg` (e.g. coming out of Triton or in any non-tensor compiler that wants vectorization). As such, these vector ops might not yet have the appropriate loop structure, e.g. in terms of register blocking. Such loop structure can be crucial for the performance of compiler-generated microkernels.
+Re. 1., not all paths to `vector` go through `linalg` (e.g. coming out of Triton or in non-tensor compiler that want vectorization). As such, vector ops might not yet have the appropriate loop structure, e.g. in terms of register blocking. Such loop structure can be crucial for the performance of compiler-generated microkernels.
 
-Re. 2., tiling at the `linalg`-on-`tensor` level is concerned with higher-level considerations such as the memory hierarchy. In order to separate concerns, we should allow the `vector` part of the pipeline to make decisions which account for register sizes/instruction widths and number of registers, so that it can control, e.g., register spilling.
+Re. 2., tiling at the `linalg`-on-`tensor` level is concerned with higher-level considerations such as the memory hierarchy. In order to separate concerns, we should allow the `vector` part of the pipeline to make decisions which account for register sizes/instruction widths and number of registers, so that it can control, e.g., register spilling. Instead of being forced to unroll outer dims, allowing the intermediary step of converting to loops also allows us to control code bloat at the `vector` level.
 
 ### Limitations of status quo
 
-Currently when finishing up at the `linalg` level, the pipeline must stop with ops (operating on tensors) that can only be unrolled (after linearization). This implies that this upper part of the pipeline must already know about which size of tensors will fit in registers. 
+ * Currently when finishing up at the `linalg` level, the pipeline must stop with ops (operating on tensors) that can only be unrolled (after linearization). This implies that this upper part of the pipeline must already know about which size of tensors will fit in registers. 
 
-Upstream has previously declared that tiling on vector ops is inappropriate - "you should do it on linalg" [[0]](https://discourse.llvm.org/t/rfc-vector-distribution-for-cpu-convert-vector-to-physical-register-size-vector/79260) [[1]](https://discourse.llvm.org/t/is-there-any-chance-to-extend-tilinginterface-to-operations-in-arith-vector-dialect/79406). This forces a downstream compromise on us.
+ * Upstream has previously declared that tiling on vector ops is inappropriate - "you should do it on linalg" [[0]](https://discourse.llvm.org/t/rfc-vector-distribution-for-cpu-convert-vector-to-physical-register-size-vector/79260) [[1]](https://discourse.llvm.org/t/is-there-any-chance-to-extend-tilinginterface-to-operations-in-arith-vector-dialect/79406).
+
+
 
 ## Solution 1 - re-implement tiling for `vector` dialect ops
 
