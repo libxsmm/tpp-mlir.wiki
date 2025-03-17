@@ -1,8 +1,13 @@
-# Blocking/tiling on vector ops - rationale
+# Blocking on vector ops - rationale
+
+
 
 There are paths to `vector` that do not go through `linalg` (e.g. coming out of Triton). As such, these vector ops might not yet be appropriately tiled, e.g. in terms of register blocking. Especially when you want to lower this code to performant microkernels.
 
-Upstream has previously declared that tiling on vector ops is inappropriate - "you should do it on linalg" (paraphrased from a missing source - TODO: citation needed). This forces a downstream compromise on us.
+1st argument: not all flows into vector are able or want to come from linalg, e.g. when coming from Triton (without raising) or non-ML compilers interested in vectorization
+2nd argument: tiling/blocking at linalg-on-tensor level is concerned with memory behaviour, especially around caches while tiling w.r.t. register sizes and instruction widths is done more naturally at the vector level
+
+Upstream has previously declared that tiling on vector ops is inappropriate - "you should do it on linalg" [[0]](https://discourse.llvm.org/t/rfc-vector-distribution-for-cpu-convert-vector-to-physical-register-size-vector/79260) [[1]](https://discourse.llvm.org/t/is-there-any-chance-to-extend-tilinginterface-to-operations-in-arith-vector-dialect/79406). This forces a downstream compromise on us.
 
 ## Solution 1 - re-implement tiling for `vector` dialect ops
 
