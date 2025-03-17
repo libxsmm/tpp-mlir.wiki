@@ -8,9 +8,9 @@ Two-fold crux:
 
 2. **`linalg`-level decision making, e.g. re. tiling, should be agnostic to low-level hardware considerations**
 
-Re. 1., not all paths to `vector` go through `linalg` (e.g. coming out of Triton or in non-tensor compilers that want vectorization). As such, vector ops might not yet be wrapped up in the appropriate loop structure, e.g. in terms of register blocking. Such loop structure can be crucial for the performance of compiler-generated microkernels.
+Re. 1., not all paths to `vector` go through `linalg` (e.g. coming out of Triton or in non-tensor compilers that want vectorized code). As such, vector ops might not yet be wrapped up in the appropriate loop structure, e.g. in terms of register blocking. Such loop structure can be crucial for the performance of compiler-generated microkernels.
 
-Re. 2., tiling at the `linalg`-on-`tensor` level is concerned with higher-level considerations such as the memory hierarchy. In order to separate concerns, we should allow the `vector` part of the pipeline to make decisions which account for, e.g., register sizes/instruction widths and number of registers, so that it can control, e.g., register spilling. Instead of being forced to unroll outer dims, allowing the intermediary step of converting to loops also allows us to control code bloat at the `vector` level.
+Re. 2., tiling at the `linalg`-on-`tensor` level is concerned with higher-level considerations such as the memory hierarchy. In order to separate concerns, we should allow the `vector` part of the pipeline to make decisions which account for, e.g., register sizes/instruction widths and number of registers, so that it can control, e.g., register spilling. Instead of being forced to unroll outer dims, allowing the intermediary step of converting to loops also allows us to exercise control over code bloat at the `vector` level.
 
 ### Context
 
@@ -18,7 +18,7 @@ Upstream has previously declared that tiling on vector ops is inappropriate, par
 
 ### Limitations of status quo
 
-Currently, when finishing up at the `linalg` level, the pipeline must stop with ops (operating on tensors) that can only be unrolled (after linearization). This implies that this upper part of the pipeline must already know about which size of tensors (unrolled as vectors) will fit in registers. 
+Currently, when the `linalg`-level part of the pipeline finishes, right before "vectorization", the IR it has produced must be such that ops (operating on tensors) can only be unrolled (after `vector`-level linearization). This implies that this upper part of the pipeline must already know about which size of tensors (unrolled as vectors) will fit in registers. This is something that might not be known in that part of the pipeline (e.g. we get handed some Triton code that is not intended for our hardware) or we want the upper part of our pipeline to be agnostic to hardware specifics so that the lower-down different-hardware-version-aware part of the pipeline can be wholly concerned with getting the final loops right (which, e.g., might be different across SIMD generations).
 
 ---
 ## Motivating IR examples
