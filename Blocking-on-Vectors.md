@@ -1,4 +1,4 @@
-`# Blocking on `vector` ops - i.e. converting outer dims to loops on `vector` dialect
+# Blocking on `vector` ops - i.e. converting outer dims to loops on `vector` dialect
 
 ### Rationale
 
