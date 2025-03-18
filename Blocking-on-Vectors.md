@@ -114,11 +114,11 @@ yields
       %3 = scf.for %arg3 = %c0 to %c64 step %c8 iter_args(%arg4 = %2) -> (vector<64x64xf32>) {
         %4 = scf.for %arg5 = %c0 to %c64 step %c32 iter_args(%arg6 = %arg4) -> (vector<64x64xf32>) {
           %5 = scf.for %arg7 = %c0 to %c128 step %c1 iter_args(%arg8 = %arg6) -> (vector<64x64xf32>) {
-            %6 = vector.extract_strided_slice %0 {offsets = [1, 1], sizes = [8, 1], strides = [1, 1]} : vector<64x128xf32> to vector<8x1xf32>
-            %7 = vector.extract_strided_slice %1 {offsets = [1, 1], sizes = [1, 32], strides = [1, 1]} : vector<128x64xf32> to vector<1x32xf32>
-            %8 = vector.extract_strided_slice %arg8 {offsets = [1, 1], sizes = [8, 32], strides = [1, 1]} : vector<64x64xf32> to vector<8x32xf32>
+            %6 = vector.extract_strided_slice %0 {offsets = [1, 1], sizes = [8, 1], strides = [1, 1]} : vector<64x128xf32> to vector<8x1xf32> // offsets -> [%arg3, %arg7]
+            %7 = vector.extract_strided_slice %1 {offsets = [1, 1], sizes = [1, 32], strides = [1, 1]} : vector<128x64xf32> to vector<1x32xf32> // offsets -> [%arg5, %arg7]
+            %8 = vector.extract_strided_slice %arg8 {offsets = [1, 1], sizes = [8, 32], strides = [1, 1]} : vector<64x64xf32> to vector<8x32xf32> // offsets -> [%arg3, %arg5]
             %9 = vector.contract {indexing_maps = [affine_map<(d0, d1, d2) -> (d0, d2)>, affine_map<(d0, d1, d2) -> (d2, d1)>, affine_map<(d0, d1, d2) -> (d0, d1)>], iterator_types = ["parallel", "parallel", "reduction"], kind = #vector.kind<add>} %6, %7, %8 : vector<8x1xf32>, vector<1x32xf32> into vector<8x32xf32>
-            %10 = vector.insert_strided_slice %9, %arg8 {offsets = [1, 1], strides = [1, 1]} : vector<8x32xf32> into vector<64x64xf32>
+            %10 = vector.insert_strided_slice %9, %arg8 {offsets = [1, 1], strides = [1, 1]} : vector<8x32xf32> into vector<64x64xf32> // offsets -> [%arg3, %arg5]
             scf.yield %10 : vector<64x64xf32>
           }
           scf.yield %5 : vector<64x64xf32>
@@ -129,7 +129,12 @@ yields
       return %arg2 : memref<64x64xf32>
     }
 ```
-Note that the offsets are still incorrect as `vector.insert_strided_slice` does not yet allow `offsets` to be dynamic. From looking at the code for it and its lowering to `vector.insert`, allowing `offsets` to be dynamic shouldn't be a problem.
+Note the above IR is produced by a PoC: the offsets are still incorrect as `vector.extract_strided_slice` and `vector.insert_strided_slice` do not yet allow `offsets` to be dynamic. From looking at the code for it and the associated lowerings, e.g. to `vector.insert` (which does support dynamic offsets), allowing `offsets` to be dynamic shouldn't be a problem.
+
+From here we probably want to either
+1. lower `vector.extract_strided_slice` and `vector.insert_strided_slice` to multiple `vector.extract` and `vector.insert` etc.
+2. introduce a new pass to replace the `vector.extract_strided_slice`s and `vector.insert_strided_slice` with the `vector.transfer_read`s and `vector.transfer_write` they extract from/insert to along with corresponding `memref.subview`s. This approach allows us to directly obtain the desired IR.
+  * We would probably first want to do the hoisting of K tile's `vector.extract_strided_slice` and `vector.insert_strided_slice` outside the K-loop while the loops are still dealing with pure value semantics.
 
 ### 2. New `RegisterBlockingInterface` to implement on relevant `vector` ops
 
