@@ -1,5 +1,9 @@
 # Blocking on `vector` ops - i.e. converting outer dims to loops on `vector` dialect
 
+### Proposal
+
+Introduce support for _register blocking_ on `vector`-dialect ops, i.e. allow for converting outer dims to loops at the `vector` level.
+
 ### Rationale
 
 Two-fold crux:
