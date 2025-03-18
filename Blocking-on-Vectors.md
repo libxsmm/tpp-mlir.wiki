@@ -158,11 +158,11 @@ TODO: list necessary `RegisterBlockingInterface`'s methods and contrast with the
 
 _**Pros**_
 * Dedicated interface which is able to restrict itself to "tiling" outer dimensions
+  - depending on overlap with TilingInterface's methods, we could make TilingInterface extend this interface (equivalently: extract just the "tile outer dims" methods of TilingInterface to a separate interface that TilingInterface extends)
 * Vs. Solution 1, interface/transforms/driver can be specialized for retrieving hardware relevant parameters
 
 _**Cons**_
 * Likely to significantly mirror (and code duplicate) `TilingInterface` and transforms like `tileUsingScf`
-* 
 
 ### 3. New "reroll" transform (to lift unrolled vector instruction sequences to loops)
 
