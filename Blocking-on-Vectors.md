@@ -139,8 +139,7 @@ yields
 From the above IR, we probably want to either
 1. lower `vector.extract_strided_slice` and `vector.insert_strided_slice` to multiple `vector.extract` and `vector.insert` etc.
 2. introduce a new pass to replace the `vector.extract_strided_slice`s and `vector.insert_strided_slice` with the `vector.transfer_read`s and `vector.transfer_write` they extract from/insert to along with corresponding `memref.subview`s. This approach allows us to directly obtain the desired IR.
- 
- * We would probably first want to do the hoisting of K tile's `vector.extract_strided_slice` and `vector.insert_strided_slice` outside the K-loop while the loops are still dealing with pure value semantics.
+   - We would probably first want to do the hoisting of K tile's `vector.extract_strided_slice` and `vector.insert_strided_slice` outside the K-loop while the loops are still dealing with pure value semantics.
 
 
 _**Pros**_
