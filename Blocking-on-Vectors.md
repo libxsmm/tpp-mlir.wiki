@@ -25,7 +25,7 @@ Currently, when the `linalg`-level part of the pipeline finishes, right before "
 
 Starting with IR at the level of, e.g. higher-level tiling has given rise to ops on `memref`s of this size,
 ```mlir
-  func.func @brgemm_tensor_tiling(%arg0: memref<128x256x512xf32>, %arg1: memref<128x512x256xf32>, %arg2: memref<256x256xf32>) {
+  func.func @brgemm_blocking(%arg0: memref<128x256x512xf32>, %arg1: memref<128x512x256xf32>, %arg2: memref<256x256xf32>) {
     %c0 = arith.constant 0 : index
     %cst = arith.constant 0.000000e+00 : f32
     %0 = vector.transfer_read %arg0[%c0, %c0, %c0], %cst {in_bounds = [true, true, true]} : memref<128x256x512xf32>, vector<128x256x512xf32>
@@ -38,7 +38,7 @@ Starting with IR at the level of, e.g. higher-level tiling has given rise to ops
 ```
 we want to end up with IR like
 ```mlir
-  func.func @brgemm_tensor_tiling(%arg0: memref<128x256x512xf32>, %arg1: memref<128x512x256xf32>, %arg2: memref<256x256xf32>) {
+  func.func @brgemm_blocking(%arg0: memref<128x256x512xf32>, %arg1: memref<128x512x256xf32>, %arg2: memref<256x256xf32>) {
     %cst = arith.constant 0.000000e+00 : f32
     %c0 = arith.constant 0 : index
     %c256 = arith.constant 256 : index
