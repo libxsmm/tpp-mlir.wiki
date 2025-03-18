@@ -27,7 +27,7 @@ Currently, when the `linalg`-level part of the pipeline finishes, right before "
 ---
 ## Motivating IR example
 
-Starting with IR at the level of, e.g. higher-level tiling has given rise to ops on `memref`s of this size,
+Starting with "vectorized" IR, e.g. where higher-level tiling has given rise to ops of about the following sizes,
 ```mlir
   func.func @brgemm_blocking(%arg0: memref<128x256x512xf32>, %arg1: memref<128x512x256xf32>, %arg2: memref<256x256xf32>) {
     %c0 = arith.constant 0 : index
