@@ -75,7 +75,7 @@ we want to end up with IR like
 
 
 ---
-## Potential solutions (and their pros and cons)
+## Potential solutions (and their _pros_ and _cons_)
 
 ### 
 
@@ -141,38 +141,44 @@ From here we probably want to either
   * We would probably first want to do the hoisting of K tile's `vector.extract_strided_slice` and `vector.insert_strided_slice` outside the K-loop while the loops are still dealing with pure value semantics.
 
 
-Pros
+_**Pros**_
+* Embraces that `vector.contract` was developed as a `vector`-level structured op
 * Can reuse existing transforms with few changes
-* Can use vector's value semantics to deal with optimizations such as hoisting
+  * Enables moving transforms, e.g. `transform.structured.tile_using_for`, up and down the pipeline with ease
+* Can use `vector`'s value semantics to deal with optimizations such as hoisting
 
-Cons
+_**Cons**_
 * `TilingInterface` is intended for more things than we'd support (e.g. no fusion)
-* gives indirect path to desired IR, e.g. need to go through `vector.extract_strided_slice` and `vector.insert_strided_slice` _and then_ through a new pass (see above)
+* Gives an indirect path to desired IR, e.g. need to go through `vector.extract_strided_slice` and `vector.insert_strided_slice` _and then_ through a new pass (see above)
 
 ### 2. New `RegisterBlockingInterface` on relevant `vector` ops and a new corresponding transform
 
+TODO: list necessary `RegisterBlockingInterface`'s methods and contrast with the `TilingInterface`'s methods
+
+_**Pros**_
+* Dedicated interface which is able to restrict itself to "tiling" outer dimensions
+* Vs. Solution 1, interface/transforms/driver can be specialized for retrieving hardware relevant parameters
+
+_**Cons**_
+* Likely to significantly mirror (and code duplicate) `TilingInterface` and transforms like `tileUsingScf`
+* 
+
+### 3. New "reroll" transform (to lift unrolled vector instruction sequences to loops)
+
+Basically, lifting repeated code sections back into loops.
+
 Pros
-* a
-* b
+* One transform that would be completely non-invasive w.r.t. the upstream codebase
+* ???
 
 Cons
-* c
-* d
-
-### 3. New "reroll" transform (to lift unrolled vector instruction sequences to a loop)
-
-Pros
-* a
-* b
-
-Cons
-* c
-* d
-
+* Against the entire idea of gradual lowering - we would be reconstructing (loop) structure we had only just right beforehand
+* TODO: ...
 
 ---
 
 # Details regarding `TilingInterface` on `vector.contract` Proof-of-Concept
+
 ## Solution 2 - External Model for TilingInterface on vector ops that are registered and attached by downstream `mlir-opt`-equivalent
 
 Use the `addExtension` and `attachInterface` functionality to "late bind" a `TilingInterface` implementation for the `vector` ops that we care about. This has the following advantages over Solution 1:
