@@ -21,7 +21,7 @@ Upstream has previously declared that tiling on vector ops is inappropriate, par
 Currently, when the `linalg`-level part of the pipeline finishes, right before "vectorization", the IR it has produced must be such that ops (operating on tensors) can only be unrolled (after `vector`-level linearization). This implies that this upper part of the pipeline must already know which size of tensors (unrolled as lower-D vectors) will fit in registers. This is something that might not be known in that part of the pipeline (e.g. we get handed some Triton IR that has not be written with our hardware in mind) or we want the upper part of our pipeline to be agnostic to hardware specifics so that the lower-down different-hardware-version-aware part of the pipeline can be wholly concerned with getting the final loops right (which might, e.g., be different across hardware generations).
 
 ---
-## Motivating IR examples
+## Motivating IR example
 
 Starting with IR at the level of, e.g. higher-level tiling has given rise to ops on `memref`s of this size,
 ```mlir
