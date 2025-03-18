@@ -9,20 +9,21 @@ Introduce support for _register blocking_ on `vector`-dialect ops, i.e. allow fo
 Two-fold crux:
 
 1. **Tiling on `linalg` is great ... _if_ your pipeline goes through `linalg`**
+
 > Not all paths to `vector` go through `linalg` (e.g. coming out of Triton or in non-tensor compilers that want vectorized code). As such, vector ops might not yet be wrapped up in the appropriate loop structure, e.g. in terms of register blocking. Such loop structure can be crucial for the performance of compiler-generated microkernels (e.g., see this repo).
 </details>
 
-2. **`linalg`-level decision making, e.g. re. tiling, should be agnostic to low-level hardware considerations**
+2. **`linalg`-level decision making, e.g. re. tiling, should be as agnostic as possible to hardware considerations**
 
-> Tiling at the `linalg`-on-`tensor` level is concerned with higher-level considerations such as the memory hierarchy. In order to separate concerns, we should allow the `vector` part of the pipeline to make decisions which account for, e.g., register sizes/instruction widths and number of registers, so that it can control, e.g., register spilling. Instead of being forced to unroll outer dims, allowing the intermediary step of converting to loops also allows us to exercise control over, e.g., code bloat at the `vector` level.
+> In order to separate concerns, we should allow the `vector` part of the pipeline to make decisions which account for, e.g., register sizes/instruction widths and number of registers, so that it can control, e.g., register spilling and repeated prefetching. Instead of being forced to unroll outer dims, allowing the intermediary step of converting to loops also allows us to exercise control over, e.g., code bloat at the `vector` level. Further, tiling at the `linalg`-on-`tensor` level can then be restricted to account for 1) making sure operands fit in appropriate levels of the memory hierarchy and 2) (inner) dims are a multiple of SIMD/SIMT widths.
 
 ### Context
 
-Upstream has previously declared that tiling on vector ops is inappropriate, paraphrased as  "you should do _that_ on linalg" [[0]](https://discourse.llvm.org/t/rfc-vector-distribution-for-cpu-convert-vector-to-physical-register-size-vector/79260) [[1]](https://discourse.llvm.org/t/is-there-any-chance-to-extend-tilinginterface-to-operations-in-arith-vector-dialect/79406).
+Upstream has previously declared that tiling on vector ops is inappropriate, paraphrased as "you should do that on linalg" [[0]](https://discourse.llvm.org/t/rfc-vector-distribution-for-cpu-convert-vector-to-physical-register-size-vector/79260) [[1]](https://discourse.llvm.org/t/is-there-any-chance-to-extend-tilinginterface-to-operations-in-arith-vector-dialect/79406).
 
 ### Limitations of status quo
 
-Currently, when the `linalg`-level part of the pipeline finishes, right before "vectorization", the IR it has produced must be such that ops (operating on tensors) can only be unrolled (after `vector`-level linearization). This implies that this upper part of the pipeline must already know which size of tensors (unrolled as lower-D vectors) will fit in registers. This is something that might not be known in that part of the pipeline (e.g. we get handed some Triton IR that has not be written with our hardware in mind) or we want the upper part of our pipeline to be agnostic to hardware specifics so that the lower-down different-hardware-version-aware part of the pipeline can be wholly concerned with getting the final loops right (which might, e.g., be different across hardware generations).
+Currently, when the `linalg`-level part of the pipeline finishes, right before "vectorization", the IR it has produced must be such that ops (operating on tensors) can only be unrolled (after `vector`-level linearization). This implies that this upper part of the pipeline must already know which size of tensors (unrolled as lower-D vectors) will fit in registers. This is something that might not be known in that part of the pipeline (e.g. we get handed some Triton IR that has not be written with our hardware in mind) or we want the upper part of our pipeline to be agnostic to hardware specifics so that the lower-down different-hardware-version-aware part of the pipeline can be wholly concerned with getting the final loops right (which might, e.g., be different across hardware variants/generations).
 
 ---
 ## Motivating IR example
@@ -133,12 +134,13 @@ yields
       return %arg2 : memref<64x64xf32>
     }
 ```
-Note the above IR is produced by a PoC implementation: the offsets are still incorrect as `vector.extract_strided_slice` and `vector.insert_strided_slice` do not yet allow `offsets` to be dynamic. From looking at the code for it and the associated lowerings, e.g. to `vector.insert` (which does support dynamic offsets), allowing `offsets` to be dynamic shouldn't be a problem.
+> Note the above IR is produced by a PoC implementation: the offsets are still incorrect as `vector.extract_strided_slice` and `vector.insert_strided_slice` do not yet allow `offsets` to be dynamic. From looking at the code for it and the associated lowerings, e.g. to `vector.insert` (which does support dynamic offsets), allowing `offsets` to be dynamic shouldn't be a problem.
 
-From here we probably want to either
+From the above IR, we probably want to either
 1. lower `vector.extract_strided_slice` and `vector.insert_strided_slice` to multiple `vector.extract` and `vector.insert` etc.
 2. introduce a new pass to replace the `vector.extract_strided_slice`s and `vector.insert_strided_slice` with the `vector.transfer_read`s and `vector.transfer_write` they extract from/insert to along with corresponding `memref.subview`s. This approach allows us to directly obtain the desired IR.
-  * We would probably first want to do the hoisting of K tile's `vector.extract_strided_slice` and `vector.insert_strided_slice` outside the K-loop while the loops are still dealing with pure value semantics.
+ 
+ * We would probably first want to do the hoisting of K tile's `vector.extract_strided_slice` and `vector.insert_strided_slice` outside the K-loop while the loops are still dealing with pure value semantics.
 
 
 _**Pros**_
