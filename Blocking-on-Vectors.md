@@ -75,7 +75,7 @@ we want to end up with IR like
 
 ### 
 
-### 1. Implement `TilingInterface` on relevant `vector` ops
+### 1. Implement `TilingInterface` on relevant `vector` ops, e.g. `vector.contract`
 
 ```mlir
 module {
@@ -129,14 +129,31 @@ yields
       return %arg2 : memref<64x64xf32>
     }
 ```
-Note the above IR is produced by a PoC: the offsets are still incorrect as `vector.extract_strided_slice` and `vector.insert_strided_slice` do not yet allow `offsets` to be dynamic. From looking at the code for it and the associated lowerings, e.g. to `vector.insert` (which does support dynamic offsets), allowing `offsets` to be dynamic shouldn't be a problem.
+Note the above IR is produced by a PoC implementation: the offsets are still incorrect as `vector.extract_strided_slice` and `vector.insert_strided_slice` do not yet allow `offsets` to be dynamic. From looking at the code for it and the associated lowerings, e.g. to `vector.insert` (which does support dynamic offsets), allowing `offsets` to be dynamic shouldn't be a problem.
 
 From here we probably want to either
 1. lower `vector.extract_strided_slice` and `vector.insert_strided_slice` to multiple `vector.extract` and `vector.insert` etc.
 2. introduce a new pass to replace the `vector.extract_strided_slice`s and `vector.insert_strided_slice` with the `vector.transfer_read`s and `vector.transfer_write` they extract from/insert to along with corresponding `memref.subview`s. This approach allows us to directly obtain the desired IR.
   * We would probably first want to do the hoisting of K tile's `vector.extract_strided_slice` and `vector.insert_strided_slice` outside the K-loop while the loops are still dealing with pure value semantics.
 
-### 2. New `RegisterBlockingInterface` to implement on relevant `vector` ops
+
+Pros
+* Can reuse existing transforms with few changes
+* Can use vector's value semantics to deal with optimizations such as hoisting
+
+Cons
+* `TilingInterface` is intended for more things than we'd support (e.g. no fusion)
+* gives indirect path to desired IR, e.g. need to go through `vector.extract_strided_slice` and `vector.insert_strided_slice` _and then_ through a new pass (see above)
+
+### 2. New `RegisterBlockingInterface` on relevant `vector` ops and a new corresponding transform
+
+Pros
+* a
+* b
+
+Cons
+* c
+* d
 
 ### 3. New "reroll" transform (to lift unrolled vector instruction sequences to a loop)
 
@@ -151,10 +168,7 @@ Cons
 
 ---
 
-## Solution 1 - re-implement tiling for `vector` dialect ops
-
-That is, just reimplement tiling for the blocking that we care about.
-
+# Details regarding `TilingInterface` on `vector.contract` Proof-of-Concept
 ## Solution 2 - External Model for TilingInterface on vector ops that are registered and attached by downstream `mlir-opt`-equivalent
 
 Use the `addExtension` and `attachInterface` functionality to "late bind" a `TilingInterface` implementation for the `vector` ops that we care about. This has the following advantages over Solution 1:
