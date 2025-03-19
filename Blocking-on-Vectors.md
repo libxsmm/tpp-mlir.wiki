@@ -19,7 +19,7 @@ Two-fold crux:
 
 ### Context
 
-Upstream has previously declared that tiling on vector ops is inappropriate, paraphrased as "you should do that on linalg" [[0]](https://discourse.llvm.org/t/rfc-vector-distribution-for-cpu-convert-vector-to-physical-register-size-vector/79260) [[1]](https://discourse.llvm.org/t/is-there-any-chance-to-extend-tilinginterface-to-operations-in-arith-vector-dialect/79406).
+Upstream has previously declared that tiling on vector ops is inappropriate, paraphrased as "you should do _that_ on linalg" [[0]](https://discourse.llvm.org/t/rfc-vector-distribution-for-cpu-convert-vector-to-physical-register-size-vector/79260) [[1]](https://discourse.llvm.org/t/is-there-any-chance-to-extend-tilinginterface-to-operations-in-arith-vector-dialect/79406).
 
 ### Limitations of status quo
 
