@@ -2,7 +2,7 @@
 
 ### Proposal
 
-Introduce support for _register blocking_ on `vector`-dialect ops, i.e. allow for converting outer dims to loops at the `vector` level.
+Introduce support for _register blocking_ on `vector`-dialect ops, or downstream ops operating on `vector` type, i.e. allow for converting outer dims to loops at the `vector` level.
 
 ### Rationale
 
