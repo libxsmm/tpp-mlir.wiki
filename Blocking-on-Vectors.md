@@ -78,7 +78,18 @@ we want to end up with IR like
 ---
 ## Potential solutions (and their _pros_ and _cons_)
 
-### 
+### 0. Make `TilingInterface`, or rather a split off sub-interface, suitably abstract to be implementable by downstream ops, including those operating on vector types
+
+Split out the tiling portion (in this case of outer loops) of TilingInterface to a separate interface and make the tileUsingSCF transform use just this interface and make it properly agnostic as to which shaped types (so including vector types) it is dealing with. With this in place we could make downstream ops (on vector type) implement this interface and reuse tileUsingSCF on them.
+
+_**Pros**_
+* Do not force downstreams to reinvent tiling/blocking abstractions
+* `TilingInterface` is currently wearing too many hats - a slimmed down interface for _just_ tiling/blocking makes sense
+
+_**Cons**_
+* Backdoor to having loop transformations on ops which operate on vector type?
+  - This objection has not been properly substantiated, and neither is the suggestion here to implement this interface on vector _ops_ upstream
+* ???
 
 ### 1. Implement `TilingInterface` on relevant `vector` ops, e.g. `vector.contract`
 
