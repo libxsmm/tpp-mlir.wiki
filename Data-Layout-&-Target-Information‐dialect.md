@@ -32,3 +32,159 @@ Additionally cost models can query (and be queried through) DLTI and DLTI can fa
 
 - Describe pre-summer 2024 state of DLTI.
 - Describe new functionality added since then, i.e. query interface and helpers, support for nested attributes and querying, WIP on shadowing.
+
+# Cost model-based parameter selection mediated through DLTI
+
+
+The following is working locally:
+```mlir
+module attributes { test.dlti =
+  #dlti.target_system_spec<"CPU" =
+    #dlti.target_device_spec<"vector unit" =
+      #dlti.map<"registers fit" = #dlti.map<f32 = 32 : i32>>>> } {
+  func.func @matmul_tensors(
+    %arg0: tensor<?x?xf32>, %arg1: tensor<?x?xf32>, %arg2: tensor<?x?xf32>)
+      -> tensor<?x?xf32> attributes {test.dlti = #dlti.matmul_cost_model } {
+    // expected-remark @below {{fits this many f32s: 32 : i32}}
+    // expected-remark @below {{M blocking factor: 5 : i64}}
+    // expected-remark @below {{N blocking factor: 6 : i64}}
+    %0 = linalg.matmul  ins(%arg0, %arg1: tensor<?x?xf32>, tensor<?x?xf32>)
+                       outs(%arg2: tensor<?x?xf32>)
+      -> tensor<?x?xf32>
+    return %0 : tensor<?x?xf32>
+  }
+}
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%arg: !transform.any_op) {
+    %matmul = transform.structured.match ops{["linalg.matmul"]} in %arg : (!transform.any_op) -> !transform.any_op
+    %param = transform.dlti.query ["CPU", "vector unit", "registers fit", f32] at %matmul : (!transform.any_op) -> !transform.any_param
+    transform.debug.emit_param_as_remark %param, "fits this many f32s:" at %matmul : !transform.any_param, !transform.any_op
+    %blockM = transform.dlti.query ["register block", "matmul", "M", f32] at %matmul : (!transform.any_op) -> !transform.any_param
+    %blockN = transform.dlti.query ["register block", "matmul", "N", f32] at %matmul : (!transform.any_op) -> !transform.any_param
+    transform.debug.emit_param_as_remark %blockM, "M blocking factor:" at %matmul : !transform.any_param, !transform.any_op
+    transform.debug.emit_param_as_remark %blockN, "N blocking factor:" at %matmul : !transform.any_param, !transform.any_op
+    transform.yield
+  }
+}
+```
+
+That is, by attaching `#dlti.matmul_cost_model` on an ancestor DLTI queries on an op give responses to queries like `["register block", "matmul", "M", f32]` given that the `#dlti.matmul_cost_model` is able to get its HW info query `["CPU", "vector unit", "registers fit", f32]` answered … by something, in this case just a nested map. (The names and structuring of the keys is … not great - will do better next time.)
+
+--- 
+
+The following example is the same except that the HW description claims it can fit more f32s in registers (and that the cost model is a sibling of the HW info). As such, the C++ that implements the query() method of #dlti.matmul_cost_model now responds with bigger sizes:
+
+```mlir
+module attributes { test.dlti =
+  #dlti.target_system_spec<"CPU" =
+    #dlti.target_device_spec<"vector unit" =
+      #dlti.map<"registers fit" = #dlti.map<f32 = 64 : i32>>>>, test.cost_model = #dlti.matmul_cost_model } {
+  func.func @matmul_tensors(
+    %arg0: tensor<?x?xf32>, %arg1: tensor<?x?xf32>, %arg2: tensor<?x?xf32>)
+      -> tensor<?x?xf32> attributes { } {
+    // expected-remark @below {{fits this many f32s: 64 : i32}}
+    // expected-remark @below {{M blocking factor: 6 : i64}}
+    // expected-remark @below {{N blocking factor: 10 : i64}}
+    %0 = linalg.matmul  ins(%arg0, %arg1: tensor<?x?xf32>, tensor<?x?xf32>)
+                       outs(%arg2: tensor<?x?xf32>)
+      -> tensor<?x?xf32>
+    return %0 : tensor<?x?xf32>
+  }
+}
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%arg: !transform.any_op) {
+    %matmul = transform.structured.match ops{["linalg.matmul"]} in %arg : (!transform.any_op) -> !transform.any_op
+    %param = transform.dlti.query ["CPU", "vector unit", "registers fit", f32] at %matmul : (!transform.any_op) -> !transform.any_param
+    transform.debug.emit_param_as_remark %param, "fits this many f32s:" at %matmul : !transform.any_param, !transform.any_op
+    %blockM = transform.dlti.query ["register block", "matmul", "M", f32] at %matmul : (!transform.any_op) -> !transform.any_param
+    %blockN = transform.dlti.query ["register block", "matmul", "N", f32] at %matmul : (!transform.any_op) -> !transform.any_param
+    transform.debug.emit_param_as_remark %blockM, "M blocking factor:" at %matmul : !transform.any_param, !transform.any_op
+    transform.debug.emit_param_as_remark %blockN, "N blocking factor:" at %matmul : !transform.any_param, !transform.any_op
+    transform.yield
+  }
+}
+```
+
+---
+
+And here’s a variation on the theme: as it can be rather opaque which keys a queryable attribute will accept/can respond to, here’s an attempt to have a cost model attribute that only takes the pertinent “runtime” keys, i.e. the things a transform can only figure out when it sees IR. In this case, #dlti.matmul_register_blocking_model only responds to queries with a type as the sole key. The response is an ArrayAttr of IntegerAttrs representing the dims M and N.
+
+```mlir
+module attributes {
+  test.dlti = #dlti.target_system_spec<"CPU" =
+    #dlti.target_device_spec<"vector unit" =
+      #dlti.map<"registers fit" = #dlti.map<f32 = 64 : i32>>>>,
+  test.cost_model = #dlti.map<"register block" =
+    #dlti.map<"matmul" =
+      #dlti.matmul_register_blocking_model >> } {
+  func.func @matmul_tensors(
+    %arg0: tensor<?x?xf32>, %arg1: tensor<?x?xf32>, %arg2: tensor<?x?xf32>)
+      -> tensor<?x?xf32> attributes { } {
+    // expected-remark @below {{fits this many f32s: 64 : i32}}
+    // expected-remark @below {{blocking factors: [6, 10]}}
+    %0 = linalg.matmul  ins(%arg0, %arg1: tensor<?x?xf32>, tensor<?x?xf32>)
+                       outs(%arg2: tensor<?x?xf32>)
+      -> tensor<?x?xf32>
+    return %0 : tensor<?x?xf32>
+  }
+}
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%arg: !transform.any_op) {
+    %matmul = transform.structured.match ops{["linalg.matmul"]} in %arg : (!transform.any_op) -> !transform.any_op
+    %param = transform.dlti.query ["CPU", "vector unit", "registers fit", f32] at %matmul : (!transform.any_op) -> !transform.any_param
+    transform.debug.emit_param_as_remark %param, "fits this many f32s:" at %matmul : !transform.any_param, !transform.any_op
+    %blockFactors = transform.dlti.query ["register block", "matmul", f32] at %matmul : (!transform.any_op) -> !transform.any_param
+    transform.debug.emit_param_as_remark %blockFactors, "blocking factors:" at %matmul : !transform.any_param, !transform.any_op
+    transform.yield
+  }
+}
+```
+
+This approach makes the hidden query interface of the attributes as minimal as possible, though at the expensive of more noisy IR.
+
+```cpp
+FailureOr<Attribute>
+MatmulRegisterBlockingModelAttr::query(AttrQueryContext *context) {
+  QueryableKey elemTypeKey = context->peekKey(/*index=*/0);
+  Type elemType;
+  if (!(elemType = dyn_cast<Type>(elemTypeKey)))
+    return ::mlir::failure();
+
+  MLIRContext *ctx = getContext();
+  FailureOr<Attribute> maybeSpaceInRegisters = context->query(
+      {StringAttr::get(ctx, "CPU"), StringAttr::get(ctx, "vector unit"),
+       StringAttr::get(ctx, "registers fit"), elemType});
+
+  LLVM_DEBUG(
+      llvm::dbgs() << "MatmulRegisterBlockingModelAttr::query: before query "
+                      "for space in registers\n");
+
+  if (failed(maybeSpaceInRegisters)) {
+    LLVM_DEBUG(llvm::dbgs()
+               << "MatmulRegisterBlockingModelAttr::query: query failed\n");
+    return ::mlir::failure();
+  }
+  LLVM_DEBUG(
+      llvm::dbgs() << "MatmulRegisterBlockingModelAttr::query: after query "
+                      "for space in registers\n");
+
+  auto spaceInRegisters =
+      dyn_cast<IntegerAttr>(*maybeSpaceInRegisters).getInt();
+
+  Type i64 = IntegerType::get(ctx, 64);
+  if (spaceInRegisters >= 32 && spaceInRegisters < 64) {
+    context->consumeKey();
+    return ArrayAttr::get(ctx,
+                          {IntegerAttr::get(i64, 5), IntegerAttr::get(i64, 6)});
+  } else if (spaceInRegisters >= 64 && spaceInRegisters < 128) {
+    context->consumeKey();
+    return ArrayAttr::get(
+        ctx, {IntegerAttr::get(i64, 6), IntegerAttr::get(i64, 10)});
+  }
+
+  return ::mlir::failure();
+}
+```
