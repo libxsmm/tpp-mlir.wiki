@@ -35,6 +35,20 @@ Additionally cost models can query (and be queried through) DLTI and DLTI can fa
 
 # Cost model-based parameter selection mediated through DLTI
 
+## Intro
+
+Magic values that crop up in our pipelines and schedules as parameters tend to come either from target info or from knob tuning (often manually).
+This section addresses automatic parameter selection when this parameter selection is a _function_ from target info.
+Some times a parameter we need are a value that describes the hardware in a direct fashion, e.g. the size of the `index` type.
+Here the parameter selection can be thought of as the _identity_ function, or rather a projection function.
+
+We now consider the case when the parameter selection function is based on a `cost model` - a heuristic which is able to "score" alternatives - on the target info.
+In particular, we consider the case where the parameter selection function makes use of the same DLTI interface as the target info itself.
+This makes it possible to have:
+1. Making it easy to change between parameters obtained directed from hardware info (e.g. provided as elements of a dict) and cost model-based selection for the same parameters.
+2. The cost model-based parameter selection can _recursively_ query for target info.
+
+## Motivating examples
 
 The following is working locally:
 ```mlir
@@ -64,6 +78,7 @@ module attributes {transform.with_named_sequence} {
     %blockN = transform.dlti.query ["register block", "matmul", "N", f32] at %matmul : (!transform.any_op) -> !transform.any_param
     transform.debug.emit_param_as_remark %blockM, "M blocking factor:" at %matmul : !transform.any_param, !transform.any_op
     transform.debug.emit_param_as_remark %blockN, "N blocking factor:" at %matmul : !transform.any_param, !transform.any_op
+    //%tiled, %loops:2 = transform.structured.tile_using_for %matmul tile_sizes [%blockM,%blockN] : (!transform.any_op, !transform.any_param, !transform.any_param) -> (!transform.any_op, !transform.any_op, !transform.any_op)
     transform.yield
   }
 }
@@ -102,6 +117,7 @@ module attributes {transform.with_named_sequence} {
     %blockN = transform.dlti.query ["register block", "matmul", "N", f32] at %matmul : (!transform.any_op) -> !transform.any_param
     transform.debug.emit_param_as_remark %blockM, "M blocking factor:" at %matmul : !transform.any_param, !transform.any_op
     transform.debug.emit_param_as_remark %blockN, "N blocking factor:" at %matmul : !transform.any_param, !transform.any_op
+    //%tiled, %loops:2 = transform.structured.tile_using_for %matmul tile_sizes [%blockM,%blockN] : (!transform.any_op, !transform.any_param, !transform.any_param) -> (!transform.any_op, !transform.any_op, !transform.any_op)
     transform.yield
   }
 }
@@ -188,3 +204,38 @@ MatmulRegisterBlockingModelAttr::query(AttrQueryContext *context) {
   return ::mlir::failure();
 }
 ```
+
+# Obtaining Data Layout & Target Info directly from LLVM backends
+
+```mlir
+module attributes { llvm.target = #llvm.target<triple = "x86_64-unknown-linux",
+                                               chip = "skylake",
+                                               features = "+mmx,+sse"> } {
+}
+```
+when passed through `mlir-opt -llvm-data-layout-from-target` gives
+```mlir
+module attributes {dlti.dl_spec = #llvm.data_layout<"e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128">, llvm.target = #llvm.target<triple = "x86_64-unknown-linux", chip = "skylake", features = "+mmx,+sse">} {
+}
+```
+or (per some people's preference):
+```mlir
+module attributes {dlti.dl_spec = #dlti.dl_spec<"dlti.endianness" = "little", "dlti.mangling_mode" = "e", "dlti.legal_int_widths" = array<i32: 8, 16, 32, 64>, "dlti.stack_alignment" = 128 : i64, !llvm.ptr<270> = dense<32> : vector<4xi64>, !llvm.ptr<271> = dense<32> : vector<4xi64>, !llvm.ptr<272> = dense<64> : vector<4xi64>, !llvm.ptr = dense<64> : vector<4xi64>, i64 = dense<64> : vector<2xi64>, i128 = dense<128> : vector<2xi64>, i1 = dense<8> : vector<2xi64>, i8 = dense<8> : vector<2xi64>, i16 = dense<16> : vector<2xi64>, i32 = dense<32> : vector<2xi64>, f80 = dense<128> : vector<2xi64>, f16 = dense<16> : vector<2xi64>, f64 = dense<64> : vector<2xi64>, f128 = dense<128> : vector<2xi64>>, llvm.target = #llvm.target<triple = "x86_64-unknown-linux", chip = "skylake", features = "+mmx,+sse">} {
+}
+```
+
+Similar for 
+```mlir
+module attributes { dlti.dl_spec = #dlti.dl_spec<index = 32>,
+                    llvm.target = #llvm.target<triple = "x86_64-unknown-linux",
+                                               chip = "skylake",
+                                               features = "+mmx,+sse"> } {
+}
+```
+when passed through `mlir-opt -llvm-data-layout-from-target` gives
+```mlir
+module attributes {dlti.dl_spec = #dlti.dl_spec<"dlti.endianness" = "little", "dlti.mangling_mode" = "e", "dlti.legal_int_widths" = array<i32: 8, 16, 32, 64>, "dlti.stack_alignment" = 128 : i64, !llvm.ptr<270> = dense<32> : vector<4xi64>, !llvm.ptr<271> = dense<32> : vector<4xi64>, !llvm.ptr<272> = dense<64> : vector<4xi64>, !llvm.ptr = dense<64> : vector<4xi64>, i64 = dense<64> : vector<2xi64>, i128 = dense<128> : vector<2xi64>, i1 = dense<8> : vector<2xi64>, i8 = dense<8> : vector<2xi64>, i16 = dense<16> : vector<2xi64>, i32 = dense<32> : vector<2xi64>, f80 = dense<128> : vector<2xi64>, f16 = dense<16> : vector<2xi64>, f64 = dense<64> : vector<2xi64>, f128 = dense<128> : vector<2xi64>, index = 32 : i64>, llvm.target = #llvm.target<triple = "x86_64-unknown-linux", chip = "skylake", features = "+mmx,+sse">} {
+}
+```
+
+The main is to extend attributes like `#llvm.target` to also respond to queries like `["CPU", "vector unit", "registers fit", f32]` by directly obtaining this information from the correct LLVM backend.
