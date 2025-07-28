@@ -37,16 +37,16 @@ Additionally cost models can query (and be queried through) DLTI and DLTI can fa
 
 ## Intro
 
-Magic values that crop up in our pipelines and schedules as parameters tend to come either from target info or from knob tuning (often manually).
+Magic values that crop up in our pipelines and schedules as parameters tend to come either from target info or from knob tuning (often done manually).
 This section addresses automatic parameter selection when this parameter selection is a _function_ from target info.
-Some times a parameter we need are a value that describes the hardware in a direct fashion, e.g. the size of the `index` type.
+Some times a parameter we need is a value that describes the hardware in a direct fashion, e.g. the size of the `index` type (similar to pointer size).
 Here the parameter selection can be thought of as the _identity_ function, or rather a projection function.
 
 We now consider the case when the parameter selection function is based on a `cost model` - a heuristic which is able to "score" alternatives - on the target info.
 In particular, we consider the case where the parameter selection function makes use of the same DLTI interface as the target info itself.
 This makes it possible to have:
-1. Making it easy to change between parameters obtained directed from hardware info (e.g. provided as elements of a dict) and cost model-based selection for the same parameters.
-2. The cost model-based parameter selection can _recursively_ query for target info.
+1. cost model-based parameter selection perform _recursive_ queries for target info that it depends on
+2. easy changes between parameters obtained directed from hardware info (e.g. provided as elements of a dict) and cost model-mediated selection for the same parameters, e.g. to facilitate rapid prototyping & debuggin.
 
 ## Motivating examples
 
